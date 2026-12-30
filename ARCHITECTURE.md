@@ -1,0 +1,350 @@
+Ideal Guacamole is an offline first calorie tracking progressive web
+application.
+
+## Features
+
+- Log individual foods as you eat them.
+- Log all the foods in a saved recipe at once.
+- Build a made-to-order recipe by choosing individual foods as ingredients, then
+  log them together.
+- Explore the app as a guest in demo mode with preloaded sample data. Accounts
+  are provisioned on the server.
+
+## Authorization and Authentication
+
+Provision accounts on the server. Demo mode uses its own local data and runs
+without an account session.
+
+### Sign-in
+
+Sign in with a username and password over HTTPS. Use a maintained Argon2id
+library to hash and verify passwords. Store a unique `username` and the
+library's encoded `password_hash`, which includes the salt and hashing
+parameters, on `USER`. Rate-limit sign-in attempts.
+
+After successful sign-in, create a `SESSION` with a fresh, cryptographically
+random ID and the authenticated `user_id`. Set `expires_at` to a fixed UTC
+deadline seven days (168 hours) after sign-in. Send the session ID in a
+`Secure`, `HttpOnly`, `SameSite=Lax` cookie that expires at the same time. Use
+HTTPS throughout the session and apply server-side CSRF protection to
+state-changing requests.
+
+### Sync and Logout
+
+For every authenticated request, look up the cookie's `SESSION` and check its
+expiration on the server. Use `SESSION.user_id` to authorize reads and writes
+within that tenant. Keep session records and credential fields server-side. Sync
+only `id`, `first_name`, `last_name`, and `calorie_goal` from `USER` to
+IndexedDB.
+
+Logout deletes the current session, clears its cookie, and stops account sync.
+If a session expires while the app is offline, meal logging can continue in that
+account's local store. Resume sync after the same user signs in again.
+
+### Implementation References
+
+- Argon2id parameters for the password hashing library.
+  [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#argon2id)
+- Session ID generation, cookie attributes, expiration, and logout.
+  [OWASP Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
+- Framework protections and server-side validation for state-changing requests.
+  [OWASP CSRF Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
+
+## Technology Stack
+
+- **Vite** provides the development server and builds the frontend.
+  [Vite guide](https://vite.dev/guide/)
+- **`vite-plugin-pwa`** generates the web app manifest and service worker for
+  the installable app, which runs over HTTPS. The manifest defines the app name,
+  icons, launch URL, and display mode. The service worker handles offline
+  startup. [Vite PWA guide](https://vite-pwa-org.netlify.app/guide/)
+- **RxDB** stores local data in IndexedDB and syncs changes with the server when
+  connected. [RxDB project](https://github.com/pubkey/rxdb)
+- **AWS DynamoDB** stores application data on the server.
+- **Terraform** defines and provisions the AWS infrastructure.
+
+## Infrastructure
+
+Deploying and running the app must cost **$0**, using recurring free plans and
+usage allowances.
+
+```mermaid
+architecture-beta
+    service browser(internet)[Browser]
+    service cdn(cloud)[CloudFront]
+
+    group frontend[Frontend]
+    service static_assets(server)[Static Asset Lambda] in frontend
+
+    group backend[Backend]
+    service api(server)[API Lambda] in backend
+    service db(database)[DynamoDB] in backend
+
+    junction frontend_route
+
+    browser:R --> L:cdn
+    cdn:T -- B:frontend_route
+    frontend_route:R --> L:static_assets
+    cdn:R --> L:api
+    api:R --> L:db
+```
+
+### Request Routing
+
+Serve the PWA and API on one HTTPS subdomain of `arkinmodi.com`. Add it to
+CloudFront with a free, DNS-validated ACM certificate in `us-east-1` and point a
+CNAME at the distribution through the existing DNS provider. Choose the hostname
+before relying on offline logs because IndexedDB is scoped to the app's origin.
+
+- The default route serves the frontend Lambda. Cache hashed assets long-term
+  and revalidate HTML, the manifest, and the service worker.
+- Route `/api/*` to the API Lambda with `CachingDisabled` and
+  `AllViewerExceptHostHeader`. Forward cookies, headers, and query strings with
+  the Lambda hostname as `Host`. Enable CloudFront's full method option for
+  `POST` and enforce supported methods in Lambda. Check `Origin` against the
+  public HTTPS origin on state-changing requests.
+
+Both regional Lambda Function URLs use `AWS_IAM` and CloudFront origin access
+control. For `POST` and `PUT`, send the hex-encoded SHA-256 body digest in
+`x-amz-content-sha256`.
+
+### Deployment and Cost
+
+Upload Vite's `dist/` and a static-file handler directly as a Lambda ZIP. Check
+the 50 MB zipped upload limit, the 250 MB uncompressed package limit, and the 6
+MB buffered response limit per asset, including encoding overhead.
+
+Use CloudFront's flat-rate Free plan and provisioned DynamoDB Standard within
+its free allowance. The two functions share Lambda's recurring allowance. Lambda
+and CloudWatch Logs can incur charges above their respective free limits.
+
+### Infrastructure References
+
+- [CloudFront custom domains](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/CNAMEs.html),
+  [TLS requirements](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html)
+- [CloudFront origin request policies](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-origin-request-policies.html),
+  [cache policies](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html)
+- [Lambda origin access](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda.html),
+  [Lambda quotas](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html)
+- [CloudFront Free plan](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html),
+  [Lambda pricing](https://aws.amazon.com/lambda/pricing/), and
+  [Amazon DynamoDB pricing](https://aws.amazon.com/dynamodb/pricing/)
+
+## Offline Startup
+
+- Precache only app assets and bundled demo seed data on the first online visit.
+  Keep sign-in and sync requests network-only.
+- At launch, open the active account's local RxDB data or the separate demo
+  database. Show meal history and allow logging immediately from local data.
+- First sign-in and initial sync require a connection. Send queued changes when
+  the server is reachable and the active account has a valid session.
+
+## ER Diagram
+
+```mermaid
+erDiagram
+    USER ||..o{ SESSION : has
+    USER ||..o{ FOOD_HISTORY : owns
+    USER ||..o{ FOOD : owns
+    USER ||..o{ MEAL : owns
+    USER ||..o{ RECIPE : owns
+    USER ||--o{ RECIPE_INGREDIENT : owns
+
+    FOOD_HISTORY ||..|{ FOOD : groups
+    FOOD_HISTORY |o..|| FOOD : "points to latest"
+    FOOD ||..o{ MEAL : "is logged in"
+
+    RECIPE ||--o{ RECIPE_INGREDIENT : contains
+    FOOD ||--o{ RECIPE_INGREDIENT : "is used in"
+    RECIPE |o..o{ MEAL : groups
+
+    USER {
+        uuid id PK
+        string username UK
+        string password_hash
+        string first_name
+        string last_name
+        int calorie_goal
+    }
+
+    SESSION {
+        string id PK
+        uuid user_id FK
+        datetime expires_at
+    }
+
+    FOOD_HISTORY {
+        uuid id PK
+        uuid user_id FK
+        uuid latest_food_id FK
+    }
+
+    FOOD {
+        uuid id PK
+        uuid user_id FK
+        uuid history_id FK
+        datetime created_at
+        datetime updated_at
+        int? version
+        int calories
+        string? manufacturer
+        string name
+        string? notes
+        float serving_size
+        int serving_size_units
+        float fat
+        float saturated_fat
+        float trans_fat
+        float carbohydrate
+        float dietary_fibre
+        float soluble_fibre
+        float insoluble_fibre
+        float sugar
+        float protein
+        float cholesterol
+        float sodium
+        float potassium
+        float calcium
+        float iron
+        float vitamin_a
+        float vitamin_c
+        float vitamin_d
+        float vitamin_e
+        float vitamin_k
+        float vitamin_b1
+        float vitamin_b2
+        float vitamin_b3
+        float vitamin_b5
+        float vitamin_b6
+        float vitamin_b7
+        float vitamin_b9
+        float vitamin_b12
+        float choline
+        float phosphorus
+        float iodide
+        float zinc
+        float selenium
+        float copper
+        float magnesium
+        float manganese
+        float chromium
+        float molybdenum
+        float chloride
+        float caffeine
+        float taurine
+    }
+
+    MEAL {
+        uuid id PK
+        uuid user_id FK
+        datetime created_at
+        datetime updated_at
+        string category
+        datetime consumed_on
+        uuid food_id FK "cascade on food deletion"
+        uuid? recipe_id FK "set null on recipe deletion"
+        float quantity_consumed
+    }
+
+    RECIPE {
+        uuid id PK
+        uuid user_id FK
+        string name
+    }
+
+    RECIPE_INGREDIENT {
+        uuid user_id PK, FK
+        uuid recipe_id PK, FK "cascade on recipe deletion"
+        uuid food_id PK, FK "cascade on food deletion"
+        float quantity
+    }
+```
+
+### Tenant Ownership
+
+Use the authenticated `user_id` to scope local data, search, sync, and cascades.
+Related records must share that owner. The `USER` profile supplies the name and
+daily calorie goal. Seed the separate demo database with a local profile whose
+`id` owns its sample data.
+
+### Attribute Constraints
+
+- Numeric values and serving counts are nonnegative. `FOOD.serving_size` is a
+  positive amount in grams or millilitres, as defined by `serving_size_units`.
+- Store calories per serving and other nutrients in grams per serving. Store and
+  report unknown nutrients as zero.
+- Store meal and ingredient quantities in their food's unit. Convert food
+  servings by multiplying the serving count by `FOOD.serving_size`.
+- Calculate each meal's calories as
+  `(FOOD.calories / FOOD.serving_size) * MEAL.quantity_consumed`. Sum the rows
+  to get a recipe group's total.
+
+### Food Revision History
+
+Save a new history and its first `FOOD` together, with `latest_food_id` pointing
+to that row. Users can select earlier versions from the history.
+
+- **Edit in place.** Keep the `food_id` and version number. Referencing meals
+  and ingredients use the edited values, including any change to the unit.
+- **Create a new version.** Insert a new `food_id` under the same history. The
+  row is selectable locally and shows **Pending sync** until numbered. When sync
+  first accepts it, assign the next version number and advance `latest_food_id`
+  together. Retries reuse the assigned number. Concurrent versions are both
+  saved, and the last one accepted becomes the default. Existing meal and
+  ingredient rows keep their original `food_id`.
+
+The sync service sets `latest_food_id` to a `FOOD` whose `history_id` equals
+`FOOD_HISTORY.id` and whose `user_id` matches the authenticated owner. In SQL,
+reference `FOOD (user_id, history_id, id)` from
+`FOOD_HISTORY (user_id, id, latest_food_id)` using a matching unique key on
+`FOOD`.
+
+### Deletion
+
+- Users can delete individual meals.
+- Deleting a food version cascades to its meals and recipe ingredients. Show the
+  affected meal count and ask for confirmation when there are any. If deleting
+  the latest version, point to the latest remaining version. Delete the history
+  with its last version.
+- Deleting a recipe cascades to its ingredients and clears `MEAL.recipe_id`. If
+  it has logged meals, warn that they will appear individually and ask for
+  confirmation.
+
+### Food Search
+
+`searchFoods(query)` searches the active user's latest versions by name,
+manufacturer, and notes, case-insensitively. Return `food_id`, `name`,
+`calories`, `serving_size`, and `serving_size_units`.
+
+Keep one local search entry per history using `latest_food_id`. Refresh it when
+either record changes, including when a referenced food arrives after its
+history during sync.
+
+### Dates and Times
+
+Store timestamps in UTC and display them in the user's locale. Compute the
+starts of the selected local day and the next day separately in the user's time
+zone. Convert them to UTC and query that user's meals in
+`[day_start, next_day_start)`.
+
+### Recipe Logging
+
+- Save meals to IndexedDB through RxDB before syncing and report local failures.
+- Ask for a serving count and create one `MEAL` per ingredient with its
+  `food_id`, `recipe_id`, and
+  `quantity_consumed = RECIPE_INGREDIENT.quantity * servings`. Past logs use
+  their stored rows. Recipe edits apply to future logs.
+- Empty recipes can be stored. Prompt for ingredients in the editor and when
+  logging an empty recipe. An empty recipe creates zero meal rows.
+- Per user, group recipe logs by the local day's UTC start, meal category, and
+  `recipe_id`. Use one group per combination and scale portions with the serving
+  count.
+- Derive each recipe meal's ID from the **idempotency key** of `user_id`, UTC
+  day start, category, `recipe_id`, and `food_id`. Compute the day start at save
+  time and keep it with the original ingredient IDs and amounts for retries
+  during the current session. Insert missing rows and set existing quantities to
+  the calculated amounts.
+- Edit logged rows directly. Before moving a group, check the destination day
+  and category for the same recipe. If occupied, reject the move before writing
+  and tell the user where it is already logged. Otherwise, save under the new
+  keys and remove the old rows.
