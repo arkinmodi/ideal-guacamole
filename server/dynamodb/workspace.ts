@@ -328,14 +328,26 @@ export async function commitWorkspace(
     const { ownerId, deviceId, cursor, expectedRevision, before, after } =
         commit;
     const rows = workspaceChanges(before, after);
+    const events = [...syncEvents(before, after, rows)];
+    const writes = entityWrites(ownerId, rows);
+    if (before.profile.calorie_goal !== after.profile.calorie_goal) {
+        events.push({ collection: "profile" });
+        // The final staged transaction publishes the revision and the goal together.
+        writes.push({
+            Update: {
+                TableName: tables.users,
+                Key: { id: ownerId },
+                UpdateExpression: "SET calorie_goal = :goal",
+                ConditionExpression: "attribute_exists(id)",
+                ExpressionAttributeValues: {
+                    ":goal": after.profile.calorie_goal,
+                },
+            },
+        });
+    }
     const changes = [
-        ...journalWrites(
-            ownerId,
-            expectedRevision + 1,
-            syncEvents(before, after, rows),
-        ),
-        // The account update comes last so sign-in sees only committed goals.
-        ...entityWrites(ownerId, rows),
+        ...journalWrites(ownerId, expectedRevision + 1, events),
+        ...writes,
     ];
     if (changes.length + 2 > transactionLimit)
         return stageWrite(commit, changes);

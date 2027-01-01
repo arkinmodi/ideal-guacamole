@@ -6,7 +6,6 @@ import type {
     WorkspaceRows,
 } from "../shared/changes.ts";
 import { countMealUsage, sumMealUsage } from "../shared/meals.ts";
-import type { AppState } from "../shared/model.ts";
 
 /** Captures changed rows and deletion IDs for one collection. */
 function diffRows<Row, Name extends keyof WorkspaceRows>(
@@ -30,12 +29,12 @@ function diffRows<Row, Name extends keyof WorkspaceRows>(
 
 /** Produces the row changes for a commit using the domain's record identities. */
 export function workspaceChanges(
-    before: AppState,
-    after: AppState,
+    before: WorkspaceRows,
+    after: WorkspaceRows,
 ): WorkspaceChange[] {
     /** Identifies a domain row within its collection. */
     const byId = ({ id }: { id: string }) => id;
-    const changes: WorkspaceChange[] = [
+    return [
         ...diffRows("histories", before.histories, after.histories, byId),
         ...diffRows("foods", before.foods, after.foods, byId),
         ...diffRows("recipes", before.recipes, after.recipes, byId),
@@ -47,14 +46,6 @@ export function workspaceChanges(
         ),
         ...diffRows("meals", before.meals, after.meals, byId),
     ];
-    if (before.profile.calorie_goal !== after.profile.calorie_goal) {
-        changes.push({
-            collection: "profile",
-            id: after.profile.id,
-            row: { calorie_goal: after.profile.calorie_goal },
-        });
-    }
-    return changes;
 }
 
 /** Records the row changes and any full-history count adjustments for the revision. */

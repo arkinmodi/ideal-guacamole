@@ -31,7 +31,10 @@ function finalChanges(revisions: RevisionChanges[]): WorkspaceChange[] {
     const final = new Map<string, WorkspaceChange>();
     for (const { events } of revisions) {
         for (const event of events) {
-            if (event.collection !== "mealUsage") {
+            if (
+                event.collection !== "mealUsage" &&
+                event.collection !== "profile"
+            ) {
                 final.set(`${event.collection}:${event.id}`, event);
             }
         }
@@ -72,7 +75,14 @@ export async function syncView(
         sinceRevision === undefined
             ? null
             : await storage.readChanges(ownerId, sinceRevision, revision);
-    if (sinceRevision === undefined || !revisions) {
+    // Snapshots carry the profile for both current and older clients.
+    if (
+        sinceRevision === undefined ||
+        !revisions ||
+        revisions.some(({ events }) =>
+            events.some(({ collection }) => collection === "profile"),
+        )
+    ) {
         const workspace = await storage.readWorkspace(ownerId, revision);
         return (
             workspace && {

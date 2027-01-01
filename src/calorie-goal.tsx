@@ -14,14 +14,14 @@ export function CalorieGoalForm({
 }) {
     const [draft, setDraft] = useState<string | null>(null);
     const value = draft ?? String(goal);
+    const calorieGoal = value === "" ? NaN : Number(value);
 
     async function saveGoal(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        const calorie_goal = Number(value);
-        if (calorie_goal === goal) return;
+        if (calorieGoal === goal) return;
         if (
             await commit(
-                { type: "profile.set-calorie-goal", calorie_goal },
+                { type: "profile.set-calorie-goal", calorie_goal: calorieGoal },
                 "Calorie goal saved.",
             )
         ) {
@@ -43,14 +43,20 @@ export function CalorieGoalForm({
                     aria-describedby="calorie-goal-help"
                     value={value}
                     disabled={busy}
-                    onChange={(event) => setDraft(event.target.value)}
+                    onChange={({ currentTarget }) =>
+                        setDraft(
+                            currentTarget.valueAsNumber === goal
+                                ? null
+                                : currentTarget.value,
+                        )
+                    }
                 />
             </label>
             <p id="calorie-goal-help">Enter 0 to turn off the goal.</p>
             <button
                 type="submit"
                 className="meal-primary"
-                disabled={busy || value === String(goal)}
+                disabled={busy || calorieGoal === goal}
             >
                 Save goal
             </button>

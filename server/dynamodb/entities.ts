@@ -70,17 +70,6 @@ export function entityWrites(
     changes: WorkspaceChange[],
 ): EntityWrite[] {
     return changes.map(({ collection, id, row }) => {
-        if (collection === "profile") {
-            return {
-                Update: {
-                    TableName: tables.users,
-                    Key: { id: ownerId },
-                    UpdateExpression: "SET calorie_goal = :goal",
-                    ConditionExpression: "attribute_exists(id)",
-                    ExpressionAttributeValues: { ":goal": row.calorie_goal },
-                },
-            };
-        }
         const table = tables[collection];
         const key = {
             user_id: ownerId,
