@@ -37,9 +37,10 @@ within that tenant. Keep session records and credential fields server-side. Sync
 only `id`, `first_name`, `last_name`, and `calorie_goal` from `USER` to
 IndexedDB.
 
-Logout deletes the current session, clears its cookie, and stops account sync.
-If a session expires while the app is offline, meal logging can continue in that
-account's local store. Resume sync after the same user signs in again.
+Logout deletes the current session, clears its cookie, stops account sync, and
+returns to the sign-in screen. If a session expires while the app is offline,
+meal logging can continue in that account's local store. Resume sync after the
+same user signs in again.
 
 ### Implementation References
 
@@ -134,10 +135,24 @@ and CloudWatch Logs can incur charges above their respective free limits.
 
 - Precache only app assets and bundled demo seed data on the first online visit.
   Keep sign-in and sync requests network-only.
-- At launch, open the active account's local RxDB data or the separate demo
-  database. Show meal history and allow logging immediately from local data.
+- At launch, reopen the selected account or guest workspace. Show the sign-in
+  screen when no workspace is selected. For account workspaces, cache meals for
+  today and the preceding 89 local calendar days. Load older meals on demand for
+  the selected date and its rolling seven-day average and keep that history in
+  memory while viewed. Keep pending edits in RxDB until the server acknowledges
+  them, including edits to meals outside the offline window.
 - First sign-in and initial sync require a connection. Send queued changes when
   the server is reachable and the active account has a valid session.
+
+RxDB stores profiles, food histories, foods, recipes, recipe ingredients, and
+meals in separate collections. Account workspaces keep confirmed rows in these
+collections and project unsynced edits from an outbox. The outbox sends commands
+to the API. RxDB uses pull-only replication to deliver committed batches to a
+temporary collection in each tab. The local write journal applies a batch to the
+entity collections and publishes its revision and command acknowledgments after
+those writes finish. The next pull starts from the last applied revision in
+IndexedDB. The journal can finish interrupted commits before showing the
+workspace.
 
 ## ER Diagram
 
@@ -240,7 +255,8 @@ erDiagram
         datetime created_at
         datetime updated_at
         string category
-        datetime consumed_on
+        date consumed_on
+        datetime day_start
         uuid food_id FK "cascade on food deletion"
         uuid? recipe_id FK "set null on recipe deletion"
         float quantity_consumed
@@ -260,6 +276,29 @@ erDiagram
     }
 ```
 
+### Server Persistence
+
+Keep the ER entities as independent records. The API and sync service use a
+storage interface for account, session, and workspace operations. The DynamoDB
+adapter implements this interface so another database can use the same domain
+records and API.
+
+DynamoDB uses one table per entity. Users and sessions are keyed by ID. Food
+histories, foods, recipes, and meals are keyed by user ID and record ID. Recipe
+ingredients use the user ID, recipe ID, and food ID. A username lookup enforces
+unique usernames, and separate sync records track account revisions and device
+cursors.
+
+Sync records replacements, deletions, and meal-count adjustments with each
+committed account revision. The browser sends the last revision it applied, and
+the server returns the changes after that point. First sync and missing history
+use a fresh view. When the offline meal window rolls forward or an older day is
+opened, sync also loads the newly requested meal rows.
+
+Writes touch the affected rows and advance the sync cursor. Large changes are
+staged in resumable chunks, and the change log becomes readable once the new
+revision is committed.
+
 ### Tenant Ownership
 
 Use the authenticated `user_id` to scope local data, search, sync, and cascades.
@@ -270,7 +309,8 @@ daily calorie goal. Seed the separate demo database with a local profile whose
 ### Attribute Constraints
 
 - Numeric values and serving counts are nonnegative. `FOOD.serving_size` is a
-  positive amount in grams or millilitres, as defined by `serving_size_units`.
+  positive amount in grams, millilitres, or counted servings, as defined by
+  `serving_size_units`.
 - Store calories per serving and other nutrients in grams per serving. Store and
   report unknown nutrients as zero.
 - Store meal and ingredient quantities in their food's unit. Convert food
@@ -322,10 +362,11 @@ history during sync.
 
 ### Dates and Times
 
-Store timestamps in UTC and display them in the user's locale. Compute the
-starts of the selected local day and the next day separately in the user's time
-zone. Convert them to UTC and query that user's meals in
-`[day_start, next_day_start)`.
+Store `MEAL.consumed_on` as the selected calendar date in `YYYY-MM-DD` format.
+Filter daily views and offline meal windows by date with an inclusive start and
+exclusive end. Store creation and update timestamps in UTC. Keep `day_start`,
+the UTC timestamp of the local midnight, for recipe ingredient IDs and to
+recover the logged day from older records.
 
 ### Recipe Logging
 
@@ -336,7 +377,7 @@ zone. Convert them to UTC and query that user's meals in
   their stored rows. Recipe edits apply to future logs.
 - Empty recipes can be stored. Prompt for ingredients in the editor and when
   logging an empty recipe. An empty recipe creates zero meal rows.
-- Per user, group recipe logs by the local day's UTC start, meal category, and
+- Per user, group recipe logs by the calendar date, meal category, and
   `recipe_id`. Use one group per combination and scale portions with the serving
   count.
 - Derive each recipe meal's ID from the **idempotency key** of `user_id`, UTC
@@ -344,7 +385,8 @@ zone. Convert them to UTC and query that user's meals in
   time and keep it with the original ingredient IDs and amounts for retries
   during the current session. Insert missing rows and set existing quantities to
   the calculated amounts.
-- Edit logged rows directly. Before moving a group, check the destination day
-  and category for the same recipe. If occupied, reject the move before writing
-  and tell the user where it is already logged. Otherwise, save under the new
-  keys and remove the old rows.
+- Show each logged ingredient as its own row, grouped by category and sorted by
+  creation time. Edit or delete that row independently. When a recipe ingredient
+  moves to another day or category, save it under the new deterministic key.
+  Reject the move if that ingredient is already logged for the same recipe at
+  the destination.
