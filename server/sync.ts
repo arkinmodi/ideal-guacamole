@@ -5,7 +5,6 @@ import type {
     SyncResult,
 } from "../shared/api.ts";
 import { applyChange, ChangeError } from "../shared/model.ts";
-import type { AppState, Profile } from "../shared/model.ts";
 import { storage } from "./db.ts";
 import type { SyncCheckpoint } from "./storage.ts";
 import { syncView } from "./sync-view.ts";
@@ -46,7 +45,6 @@ async function withCheckpoint<T>(
 
 /** Applies new device commands in order and records their outcomes with the revision. */
 async function commitCommands(
-    profile: Profile,
     request: SyncCommandsInput,
     checkpoint: SyncCheckpoint,
 ) {
@@ -57,9 +55,9 @@ async function commitCommands(
     );
     if (!pending.length) return true;
 
-    const rows = await storage.readWorkspace(profile.id, revision);
-    if (!rows) return null;
-    const state: AppState = { profile, ...structuredClone(rows) };
+    const before = await storage.readWorkspace(request.ownerId, revision);
+    if (!before) return null;
+    const state = structuredClone(before);
     let through = acceptedThrough;
     const rejected = checkpoint.cursor.rejected.filter(
         ({ sequence }) => sequence > request.confirmedThrough,
@@ -78,42 +76,40 @@ async function commitCommands(
         through = sequence;
     }
     const committed = await storage.commitWorkspace({
-        ownerId: profile.id,
+        ownerId: request.ownerId,
         deviceId: request.deviceId,
         expectedRevision: revision,
         cursor: { acceptedThrough: through, rejected },
-        before: rows,
+        before,
         after: state,
     });
     return committed ? true : null;
 }
 
 /** Receives outbox commands and leaves their durable outcomes available to pull. */
-export async function uploadCommands(
-    profile: Profile,
-    request: SyncCommandsInput,
-) {
-    await withCheckpoint(profile.id, request, (checkpoint) =>
-        commitCommands(profile, request, checkpoint),
+export async function uploadCommands(request: SyncCommandsInput) {
+    await withCheckpoint(request.ownerId, request, (checkpoint) =>
+        commitCommands(request, checkpoint),
     );
 }
 
 /** Reads the requested view and outcomes for the device at the same checkpoint. */
-export async function pullUpdates(
-    profile: Profile,
-    request: SyncPullInput,
-): Promise<SyncResult> {
-    return withCheckpoint(profile.id, request, async ({ revision, cursor }) => {
-        const view = await syncView(profile, request, revision);
-        return (
-            view && {
-                ...view,
-                revision,
-                through: cursor.acceptedThrough,
-                rejected: cursor.rejected.filter(
-                    ({ sequence }) => sequence > request.confirmedThrough,
-                ),
-            }
-        );
-    });
+export async function pullUpdates(request: SyncPullInput): Promise<SyncResult> {
+    return withCheckpoint(
+        request.ownerId,
+        request,
+        async ({ revision, cursor }) => {
+            const view = await syncView(request, revision);
+            return (
+                view && {
+                    ...view,
+                    revision,
+                    through: cursor.acceptedThrough,
+                    rejected: cursor.rejected.filter(
+                        ({ sequence }) => sequence > request.confirmedThrough,
+                    ),
+                }
+            );
+        },
+    );
 }

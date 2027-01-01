@@ -8,6 +8,7 @@ export const servingUnitSchema = z.union([
     z.literal(1),
     z.literal(2),
 ]);
+export const calorieGoalSchema = z.int().nonnegative();
 
 /** Labels a quantity in its food's unit, pluralizing counted servings. */
 export function unitLabel(unit: keyof typeof units, quantity?: number): string {
@@ -89,6 +90,10 @@ const foodFields = z.object({
 });
 
 export const operationSchema = z.discriminatedUnion("type", [
+    z.object({
+        type: z.literal("profile.set-calorie-goal"),
+        calorie_goal: calorieGoalSchema,
+    }),
     z.object({
         type: z.literal("food.create"),
         at: timestamp,
@@ -365,6 +370,13 @@ export function applyChange(
 ) {
     const user_id = state.profile.id;
     switch (change.type) {
+        case "profile.set-calorie-goal": {
+            state.profile = {
+                ...state.profile,
+                calorie_goal: change.calorie_goal,
+            };
+            break;
+        }
         case "food.create":
         case "food.revise": {
             const { id, history_id, food, at } = change;

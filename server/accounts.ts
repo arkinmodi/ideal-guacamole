@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { hash } from "@node-rs/argon2";
 import { z } from "zod";
-import type { Profile } from "../shared/model.ts";
+import { calorieGoalSchema } from "../shared/model.ts";
 import { storage } from "./db.ts";
 import type { Account } from "./storage.ts";
 
@@ -17,7 +17,7 @@ const accountSchema = z.object({
     password: passwordSchema.min(8),
     first_name: z.string().trim().min(1).max(80),
     last_name: z.string().trim().min(1).max(80),
-    calorie_goal: z.int().nonnegative(),
+    calorie_goal: calorieGoalSchema,
 });
 
 /**
@@ -30,16 +30,6 @@ export function hashPassword(password: string | Buffer) {
         timeCost: 2,
         parallelism: 1,
     });
-}
-
-/** Selects the account fields that the API can return to the browser. */
-export function publicProfile({
-    id,
-    first_name,
-    last_name,
-    calorie_goal,
-}: Account): Profile {
-    return { id, first_name, last_name, calorie_goal };
 }
 
 /**

@@ -4,13 +4,21 @@ import type { AppState } from "./model.ts";
 export type WorkspaceRows = Omit<AppState, "profile">;
 type Collection = keyof WorkspaceRows;
 
-export type WorkspaceChange = {
+type WorkspaceRowChange = {
     [Name in Collection]: {
         collection: Name;
         id: string;
         row: WorkspaceRows[Name][number] | null;
     };
 }[Collection];
+
+export type WorkspaceChange =
+    | WorkspaceRowChange
+    | {
+          collection: "profile";
+          id: string;
+          row: Pick<AppState["profile"], "calorie_goal">;
+      };
 
 export type MealChange = Extract<WorkspaceChange, { collection: "meals" }>;
 
@@ -58,8 +66,14 @@ export function applyWorkspaceChanges(
     state: AppState,
     changes: WorkspaceChange[],
 ): AppState {
+    const profileChange = changes.findLast(
+        ({ collection }) => collection === "profile",
+    );
     return {
-        profile: state.profile,
+        profile:
+            profileChange?.id === state.profile.id
+                ? { ...state.profile, ...profileChange.row }
+                : state.profile,
         histories: applyRows(
             state.histories,
             changes.filter((change) => change.collection === "histories"),

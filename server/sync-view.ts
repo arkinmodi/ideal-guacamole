@@ -6,7 +6,7 @@ import type {
 } from "../shared/changes.ts";
 import { countMealUsage, mealInRange, sumMealUsage } from "../shared/meals.ts";
 import type { MealRange, MealUsage } from "../shared/meals.ts";
-import type { AppState, Profile } from "../shared/model.ts";
+import type { AppState } from "../shared/model.ts";
 import { storage } from "./db.ts";
 
 type View =
@@ -55,22 +55,13 @@ function usageChanges(revisions: RevisionChanges[]): MealUsage[] {
     return sumMealUsage(adjustments);
 }
 
-/** Reads the workspace at the requested revision for initial or newly opened ranges. */
-async function readView(
-    profile: Profile,
-    revision: number,
-): Promise<AppState | null> {
-    const rows = await storage.readWorkspace(profile.id, revision);
-    return rows && { profile, ...rows };
-}
-
 /** Produces committed changes or seeds any catalog or meal range the client lacks. */
 export async function syncView(
-    profile: Profile,
     request: SyncPullInput,
     revision: number,
 ): Promise<View | null> {
     const {
+        ownerId,
         sinceRevision,
         recentMeals,
         selectedRange,
@@ -80,9 +71,9 @@ export async function syncView(
     const revisions =
         sinceRevision === undefined
             ? null
-            : await storage.readChanges(profile.id, sinceRevision, revision);
+            : await storage.readChanges(ownerId, sinceRevision, revision);
     if (sinceRevision === undefined || !revisions) {
-        const workspace = await readView(profile, revision);
+        const workspace = await storage.readWorkspace(ownerId, revision);
         return (
             workspace && {
                 mode: "snapshot",
@@ -110,7 +101,7 @@ export async function syncView(
                       (entry) => entry.revision > selectedSinceRevision,
                   )
                 : await storage.readChanges(
-                      profile.id,
+                      ownerId,
                       selectedSinceRevision,
                       revision,
                   )
@@ -124,7 +115,7 @@ export async function syncView(
     );
     let selectedMeals: AppState["meals"] | undefined;
     if (openNewRange || openSelectedRange) {
-        const workspace = await readView(profile, revision);
+        const workspace = await storage.readWorkspace(ownerId, revision);
         if (!workspace) return null;
         if (openNewRange) {
             const included = new Set(

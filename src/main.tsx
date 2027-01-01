@@ -19,6 +19,7 @@ import {
 import type { MealEntry } from "./meal-feed.tsx";
 import { MealSearch } from "./meal-search.tsx";
 import { DailyNutrition } from "./nutrition.tsx";
+import { CalorieGoalForm } from "./calorie-goal.tsx";
 import { useWorkspaceRoute } from "./workspace-route.ts";
 import type { CatalogItem } from "./workspace-route.ts";
 import { coversMeals, workspaceView } from "./meal-cache.ts";
@@ -304,6 +305,16 @@ function Workspace({
         online,
         history,
     } = useWorkspace(profile, week, updateUsername);
+    const pendingCount = data?.pending.length ?? 0;
+    const syncDetails = [
+        status === "Synced" ? "" : status,
+        pendingCount ? `(${pendingCount} pending)` : "",
+    ]
+        .filter(Boolean)
+        .join(" ");
+    const lastSyncedTime = lastSyncedAt
+        ? syncDateTimeFormat.format(new Date(lastSyncedAt))
+        : null;
     const selectedHistory =
         history && coversMeals(history.range, week) ? history : null;
     const activeHistory =
@@ -620,42 +631,60 @@ function Workspace({
                                         </p>
                                     )}
                                 </div>
-                                {profile && (
-                                    <p
-                                        className="meal-sync-status"
-                                        role="status"
-                                    >
-                                        {lastSyncedAt && (
-                                            <span>
-                                                Last synced{" "}
-                                                <time dateTime={lastSyncedAt}>
-                                                    {syncDateTimeFormat.format(
-                                                        new Date(lastSyncedAt),
-                                                    )}
-                                                </time>
-                                            </span>
-                                        )}
-                                        {((status && status !== "Synced") ||
-                                            data.pending.length > 0) && (
-                                            <span>
-                                                {status === "Synced"
-                                                    ? ""
-                                                    : status}
-                                                {data.pending.length
-                                                    ? ` (${data.pending.length} pending)`
-                                                    : ""}
-                                            </span>
-                                        )}
-                                    </p>
-                                )}
+                                <CalorieGoalForm
+                                    goal={state.profile.calorie_goal}
+                                    busy={busy}
+                                    commit={commit}
+                                />
                                 <div className="meal-account-actions">
                                     {profile && (
-                                        <button
-                                            type="button"
-                                            onClick={() => runSync.current?.()}
-                                        >
-                                            Sync now
-                                        </button>
+                                        <>
+                                            <hr className="meal-account-divider" />
+                                            <button
+                                                type="button"
+                                                className="meal-sync-button"
+                                                aria-labelledby="meal-sync-label"
+                                                aria-describedby="meal-sync-description"
+                                                onClick={() =>
+                                                    runSync.current?.()
+                                                }
+                                            >
+                                                <span id="meal-sync-label">
+                                                    Sync now
+                                                </span>
+                                                <span
+                                                    id="meal-sync-description"
+                                                    className="meal-sync-description"
+                                                >
+                                                    {lastSyncedAt && (
+                                                        <span>
+                                                            Last synced{" "}
+                                                            <time
+                                                                dateTime={
+                                                                    lastSyncedAt
+                                                                }
+                                                            >
+                                                                {lastSyncedTime}
+                                                            </time>
+                                                        </span>
+                                                    )}
+                                                    {syncDetails && (
+                                                        <span>
+                                                            {syncDetails}
+                                                        </span>
+                                                    )}
+                                                    {!lastSyncedAt &&
+                                                        !syncDetails &&
+                                                        "Never synced"}
+                                                </span>
+                                            </button>
+                                            <span
+                                                className="visually-hidden"
+                                                role="status"
+                                            >
+                                                {syncDetails || status}
+                                            </span>
+                                        </>
                                     )}
                                     <button
                                         type="button"

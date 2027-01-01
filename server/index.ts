@@ -4,13 +4,9 @@ import express from "express";
 import type { CookieOptions, NextFunction, Request, Response } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
-import {
-    hashPassword,
-    passwordSchema,
-    publicProfile,
-    usernameSchema,
-} from "./accounts.ts";
+import { hashPassword, passwordSchema, usernameSchema } from "./accounts.ts";
 import { storage } from "./db.ts";
+import { publicProfile } from "./storage.ts";
 import type { Session } from "./storage.ts";
 import { ChangeError } from "../shared/model.ts";
 import { syncCommandsInput, syncPullInput } from "../shared/api.ts";
@@ -149,7 +145,6 @@ async function authorizedSync<Input extends { ownerId: string }>(
         return;
     }
     return {
-        profile: publicProfile(account),
         username: account.username,
         input,
     };
@@ -159,7 +154,7 @@ async function authorizedSync<Input extends { ownerId: string }>(
 app.post("/api/sync/pull", async (request: ApiRequest, response) => {
     const sync = await authorizedSync(request, response, syncPullInput);
     if (sync) {
-        const updates = await pullUpdates(sync.profile, sync.input);
+        const updates = await pullUpdates(sync.input);
         response.json({
             ...updates,
             username: sync.username,
@@ -171,7 +166,7 @@ app.post("/api/sync/pull", async (request: ApiRequest, response) => {
 app.post("/api/sync/commands", async (request: ApiRequest, response) => {
     const sync = await authorizedSync(request, response, syncCommandsInput);
     if (sync) {
-        await uploadCommands(sync.profile, sync.input);
+        await uploadCommands(sync.input);
         response.json({});
     }
 });

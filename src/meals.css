@@ -587,13 +587,45 @@
 
 .meal-account-actions {
     display: grid;
-    gap: 8px;
+    gap: 12px;
 }
 
-.meal-sync-status {
+.meal-account-actions > button {
+    width: 100%;
+}
+
+.meal-account-divider {
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+}
+
+.meal-goal-form {
     display: grid;
-    gap: 4px;
-    text-align: center;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.meal-goal-form p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+
+.workspace button.meal-sync-button {
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    padding-block: 8px;
+    font-weight: 650;
+}
+
+.meal-sync-description {
+    display: grid;
+    gap: 2px;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 400;
 }
 
 .meal-macros-summary {
