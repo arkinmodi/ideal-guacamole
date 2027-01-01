@@ -33,6 +33,8 @@ repos:
         types_or:
           - yaml
           - javascript
+          - ts
+          - tsx
 
       - id: prettier-markdown
         name: Prettier (markdown)
