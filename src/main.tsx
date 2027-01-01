@@ -16,6 +16,7 @@ import {
     MealDateHeader,
     MealFeed,
 } from "./meal-feed.tsx";
+import type { MealEntry } from "./meal-feed.tsx";
 import { MealSearch } from "./meal-search.tsx";
 import { DailyNutrition } from "./nutrition.tsx";
 import { useWorkspaceRoute } from "./workspace-route.ts";
@@ -289,6 +290,7 @@ function Workspace({
 }) {
     const { date, page, navigate } = useWorkspaceRoute();
     const [query, setQuery] = useState("");
+    const [lastMeal, setLastMeal] = useState<MealEntry>();
     const day = useMemo(() => mealDayRange(date), [date]);
     const week = useMemo(() => mealWeek(date), [date]);
     const {
@@ -320,6 +322,21 @@ function Workspace({
         !profile ||
         !!activeHistory ||
         coversMeals(data?.mealCoverage ?? null, day);
+    const currentMeal =
+        page.kind === "edit"
+            ? mealDay?.entries.find(({ meal }) => meal.id === page.id)
+            : undefined;
+    // Keep the same editor mounted while its historical row refreshes.
+    const editingMeal =
+        currentMeal ??
+        (page.kind === "edit" &&
+        !dayAvailable &&
+        lastMeal?.meal.id === page.id &&
+        lastMeal.meal.consumed_on === date
+            ? lastMeal
+            : undefined);
+    if (editingMeal !== lastMeal) setLastMeal(editingMeal);
+    const waitingForHistory = !!editingMeal && !currentMeal;
     const weekAvailable =
         !profile ||
         !!activeHistory ||
@@ -428,7 +445,6 @@ function Workspace({
     // Keep the meal form mounted so going back preserves the draft.
     const newMealItem = page.kind === "create" ? page.item : editingItem;
     let editorItem: MealEditorItem | undefined;
-    let waitingForHistory = false;
     if (state && newMealItem) {
         const item = newMealItem;
         if (item.kind === "food") {
@@ -449,21 +465,8 @@ function Workspace({
                 };
             }
         }
-    } else if (page.kind === "edit") {
-        const row = mealDay?.entries.find(({ meal }) => meal.id === page.id);
-        if (row) {
-            editorItem = { kind: "food", ...row };
-        } else if (!dayAvailable) {
-            // Retain the draft while the historical row is being refreshed.
-            const meal = selectedHistory?.meals.find(
-                ({ id }) => id === page.id,
-            );
-            const food = state?.foods.find(({ id }) => id === meal?.food_id);
-            if (meal && food) {
-                editorItem = { kind: "food", meal, food };
-                waitingForHistory = true;
-            }
-        }
+    } else if (editingMeal) {
+        editorItem = { kind: "food", ...editingMeal };
     }
 
     return (
