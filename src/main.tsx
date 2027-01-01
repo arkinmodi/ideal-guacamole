@@ -250,9 +250,14 @@ function useWorkspace(
     }, [workspace, profile, recent, selectedRange, updateUsername]);
 
     const lastSequence = data?.pending.at(-1)?.sequence;
+    const staleRevision =
+        history && data && history.revision < data.revision
+            ? data.revision
+            : undefined;
     useEffect(() => {
-        if (lastSequence !== undefined) runSync.current?.();
-    }, [lastSequence]);
+        if (lastSequence !== undefined || staleRevision !== undefined)
+            runSync.current?.();
+    }, [lastSequence, staleRevision]);
 
     return {
         workspace,
@@ -298,7 +303,11 @@ function Workspace({
         history,
     } = useWorkspace(profile, week, updateUsername);
     const activeHistory =
-        history && coversMeals(history.range, week) ? history : null;
+        history &&
+        history.revision === data?.revision &&
+        coversMeals(history.range, week)
+            ? history
+            : null;
     const state = useMemo(() => {
         if (!data) return null;
         return profile
