@@ -1,5 +1,4 @@
 import type { Meal } from "./model.ts";
-import { consumedDate } from "./meal-date.ts";
 
 export const offlineMealDays = 90;
 export const weeklyMealDays = 7;
@@ -17,8 +16,7 @@ export interface MealUsage {
 
 /** Checks whether the meal falls within the half-open calendar date range. */
 export function mealInRange(meal: Meal, range: MealRange): boolean {
-    const date = consumedDate(meal);
-    return date >= range.start && date < range.end;
+    return meal.consumed_on >= range.start && meal.consumed_on < range.end;
 }
 
 /** Counts meals by food and recipe without retaining the individual rows. */

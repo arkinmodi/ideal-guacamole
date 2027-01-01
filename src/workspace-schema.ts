@@ -11,11 +11,7 @@ export interface WorkspaceMetadata {
     revision: number;
     confirmedThrough: number;
     mealCoverage: MealRange | null;
-    /** Marks a cache whose meal dates and coverage use calendar dates. */
-    calendarMealDates?: true;
     notices: SyncNotice[];
-    /** Last sequence already included in an unconfirmed legacy view. */
-    projectedThrough: number | null;
 }
 
 export interface WorkspaceSnapshot extends WorkspaceMetadata {
@@ -47,7 +43,6 @@ export type CollectionWrites = {
 export interface LocalCommit {
     metadata: WorkspaceMetadata;
     writes: CollectionWrites;
-    legacyRevision?: string;
 }
 
 export interface SyncDocument {
@@ -56,16 +51,10 @@ export interface SyncDocument {
     commit: LocalCommit | null;
 }
 
-interface LegacyDocument {
-    id: string;
-    payload: string;
-}
-
 type Collections = {
     [Name in keyof WorkspaceDocuments]: RxCollection<WorkspaceDocuments[Name]>;
 } & {
     syncstate: RxCollection<SyncDocument>;
-    workspace: RxCollection<LegacyDocument>;
 };
 
 export type WorkspaceStore = RxDatabase<Collections>;
@@ -93,7 +82,7 @@ function schema<Row extends { id: string }>(
     };
 }
 
-/** Adds the normalized collections and opens the legacy collection for upgrades. */
+/** Adds the workspace collections and its sync checkpoint. */
 export async function addWorkspaceCollections(database: WorkspaceStore) {
     await database.addCollections<Collections>({
         profiles: {
@@ -179,7 +168,6 @@ export async function addWorkspaceCollections(database: WorkspaceStore) {
                     recipe_id: nullableText,
                     quantity_consumed: numeric,
                     consumed_on: text,
-                    day_start: text,
                     category: { type: "string", enum: [...categories] },
                     created_at: text,
                     updated_at: text,
@@ -191,7 +179,6 @@ export async function addWorkspaceCollections(database: WorkspaceStore) {
                     "recipe_id",
                     "quantity_consumed",
                     "consumed_on",
-                    "day_start",
                     "category",
                     "created_at",
                     "updated_at",
@@ -228,15 +215,6 @@ export async function addWorkspaceCollections(database: WorkspaceStore) {
                     commit: { type: ["object", "null"] },
                 },
                 ["id", "metadata", "commit"],
-            ),
-        },
-        workspace: {
-            schema: schema<LegacyDocument>(
-                {
-                    id: { type: "string", maxLength: 16 },
-                    payload: text,
-                },
-                ["id", "payload"],
             ),
         },
     });

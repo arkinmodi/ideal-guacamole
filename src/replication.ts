@@ -104,10 +104,7 @@ export async function openPullReplication(
                             current.mealCoverage,
                         );
                         // Rebuild the snapshot if the cached date range is missing or invalid.
-                        const known =
-                            coverage.success &&
-                            current.revision >= 0 &&
-                            current.projectedThrough === null;
+                        const known = coverage.success && current.revision >= 0;
                         const reply = await post(
                             "sync/pull",
                             {

@@ -1,5 +1,4 @@
 import { setTimeout } from "node:timers/promises";
-import { withConsumedDate } from "../shared/meal-date.ts";
 import type {
     SyncCommandsInput,
     SyncPullInput,
@@ -61,7 +60,6 @@ async function commitCommands(
     const rows = await storage.readWorkspace(profile.id, revision);
     if (!rows) return null;
     const state: AppState = { profile, ...structuredClone(rows) };
-    state.meals = state.meals.map(withConsumedDate);
     let through = acceptedThrough;
     const rejected = checkpoint.cursor.rejected.filter(
         ({ sequence }) => sequence > request.confirmedThrough,

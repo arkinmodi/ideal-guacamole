@@ -1,5 +1,4 @@
 import type { SyncPullInput, SyncResult } from "../shared/api.ts";
-import { withConsumedDate } from "../shared/meal-date.ts";
 import type {
     MealChange,
     RevisionChanges,
@@ -42,13 +41,8 @@ function finalChanges(revisions: RevisionChanges[]): WorkspaceChange[] {
 
 /** Limits a changed meal to a date window, removing it if it moved out. */
 function inMealWindow(change: MealChange, range: MealRange): MealChange {
-    if (!change.row) return change;
-    return {
-        ...change,
-        row: mealInRange(change.row, range)
-            ? withConsumedDate(change.row)
-            : null,
-    };
+    if (!change.row || mealInRange(change.row, range)) return change;
+    return { ...change, row: null };
 }
 
 /** Combines net updates to full-history meal totals since the client revision. */
@@ -67,9 +61,7 @@ async function readView(
     revision: number,
 ): Promise<AppState | null> {
     const rows = await storage.readWorkspace(profile.id, revision);
-    return (
-        rows && { profile, ...rows, meals: rows.meals.map(withConsumedDate) }
-    );
+    return rows && { profile, ...rows };
 }
 
 /** Produces committed changes or seeds any catalog or meal range the client lacks. */

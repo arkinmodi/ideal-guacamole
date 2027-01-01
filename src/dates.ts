@@ -13,15 +13,6 @@ export function localDate(date = new Date()) {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** Returns the local midnight used for stable recipe ingredient IDs. */
-function localDayStart(date: string): string {
-    const [year, month, day] = date.split("-").map(Number);
-    const midnight = new Date(2000, 0, 1, 12);
-    midnight.setFullYear(year, month - 1, day);
-    midnight.setHours(0, 0, 0, 0);
-    return midnight.toISOString();
-}
-
 /** Adds calendar days without introducing a time zone or daylight-saving shift. */
 export function shiftDate(date: string, offset: number): string {
     const day = new Date(date);
@@ -49,11 +40,7 @@ export function mealWeek(date: string): MealRange {
  * @param category - Meal group chosen by the user.
  */
 export function mealWhen(date: string, category: Category): MealDate {
-    return {
-        category,
-        day_start: localDayStart(date),
-        consumed_on: date,
-    };
+    return { category, consumed_on: date };
 }
 
 /**

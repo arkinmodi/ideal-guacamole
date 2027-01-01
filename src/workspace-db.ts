@@ -13,12 +13,10 @@ import { getRxStorageDexie } from "rxdb/plugins/storage-dexie";
 import { catchError, EMPTY, from, switchMap } from "rxjs";
 import { offlineMealRangeSchema } from "../shared/api.ts";
 import { ingredientId } from "../shared/changes.ts";
-import { dateFromDayStart, withConsumedDate } from "../shared/meal-date.ts";
 import { countMealUsage, mealInRange } from "../shared/meals.ts";
-import type { MealRange, MealUsage } from "../shared/meals.ts";
+import type { MealRange } from "../shared/meals.ts";
 import { emptyState } from "../shared/model.ts";
-import type { AppState, Profile } from "../shared/model.ts";
-import { localDate, recentMealRange } from "./dates.ts";
+import type { Profile } from "../shared/model.ts";
 import { createDemo } from "./demo.ts";
 import { addWorkspaceCollections } from "./workspace-schema.ts";
 import type {
@@ -31,14 +29,6 @@ import type {
     WorkspaceStore,
 } from "./workspace-schema.ts";
 
-type LegacyWorkspace = Omit<
-    WorkspaceSnapshot,
-    "mealUsage" | "mealCoverage" | "projectedThrough"
-> & {
-    mealUsage?: MealUsage[];
-    mealCoverage?: MealRange | null;
-    confirmed?: { state: AppState; mealUsage: MealUsage[] };
-};
 type Collections = WorkspaceStore["collections"];
 type RowsByCollection = {
     [Name in keyof WorkspaceDocuments]: WorkspaceDocuments[Name][];
@@ -198,19 +188,6 @@ async function finishCommit(collections: Collections, commit: LocalCommit) {
     ]);
     const failed = results.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
-    if (commit.legacyRevision) {
-        const legacy = await collections.workspace.findOne("data").exec();
-        if (legacy?.payload && legacy.revision === commit.legacyRevision) {
-            await legacy
-                .patch({ payload: "" })
-                .catch((error: unknown) =>
-                    console.warn(
-                        "Could not clear the migrated workspace document.",
-                        error,
-                    ),
-                );
-        }
-    }
     const document: SyncDocument = {
         id: "sync",
         metadata: commit.metadata,
@@ -403,55 +380,6 @@ export async function updateSnapshot(
     });
 }
 
-/** Upgrades cached dates and pending edits while keeping their IDs and sequences. */
-function migrateMealDates(snapshot: WorkspaceSnapshot): WorkspaceSnapshot {
-    const { mealCoverage, pending, state } = snapshot;
-    return {
-        ...snapshot,
-        calendarMealDates: true,
-        mealCoverage: mealCoverage && {
-            start: dateFromDayStart(mealCoverage.start),
-            end: dateFromDayStart(mealCoverage.end),
-        },
-        state: { ...state, meals: state.meals.map(withConsumedDate) },
-        pending: pending.map((entry) => {
-            const { change, mealPatch } = entry;
-            return {
-                ...entry,
-                change:
-                    "consumed_on" in change ? withConsumedDate(change) : change,
-                ...(mealPatch && {
-                    mealPatch: {
-                        before: mealPatch.before.map(withConsumedDate),
-                        after: mealPatch.after.map(withConsumedDate),
-                    },
-                }),
-            };
-        }),
-    };
-}
-
-/** Converts an earlier single-document workspace without losing its outbox. */
-function migrateLegacy(payload: string): WorkspaceSnapshot {
-    const legacy = JSON.parse(payload) as LegacyWorkspace;
-    const { state, mealUsage, mealCoverage, confirmed, ...metadata } = legacy;
-    return {
-        ...metadata,
-        state: confirmed?.state ?? state,
-        mealUsage:
-            confirmed?.mealUsage ?? mealUsage ?? countMealUsage(state.meals),
-        mealCoverage:
-            mealCoverage === undefined
-                ? legacy.revision >= 0
-                    ? recentMealRange(localDate())
-                    : null
-                : mealCoverage,
-        projectedThrough: confirmed
-            ? null
-            : (legacy.pending.at(-1)?.sequence ?? null),
-    };
-}
-
 /** Starts a fresh demo or account workspace. */
 function initialWorkspace(profile: Profile | null): WorkspaceSnapshot {
     const state = profile ? emptyState(profile) : createDemo();
@@ -463,47 +391,24 @@ function initialWorkspace(profile: Profile | null): WorkspaceSnapshot {
         pending: [],
         notices: [],
         mealCoverage: null,
-        calendarMealDates: true,
         mealUsage: countMealUsage(state.meals),
-        projectedThrough: null,
     };
 }
 
-/** Seeds the collections, recovering any migration or importing the old workspace once. */
+/** Seeds a new workspace or completes any interrupted commit. */
 async function initializeWorkspace(
     store: WorkspaceStore,
     profile: Profile | null,
 ) {
     await locked(store, async () => {
-        const { syncstate, workspace } = store.collections;
+        const { syncstate } = store.collections;
         const existing = await storedSyncDocument(store);
         if (existing) {
-            const saved = existing.commit
-                ? await finishCommit(store.collections, existing.commit)
-                : existing;
-            if (saved.metadata && !saved.metadata.calendarMealDates) {
-                const before = await readRecords(
-                    store.collections,
-                    saved.metadata,
-                );
-                const commit = planCommit(before, migrateMealDates(before));
-                await writeRows(syncstate, {
-                    put: [{ ...saved, commit }],
-                    remove: [],
-                });
-                await finishCommit(store.collections, commit);
-            }
+            if (existing.commit)
+                await finishCommit(store.collections, existing.commit);
             return;
         }
-        const legacy = await workspace.findOne("data").exec();
-        const snapshot = legacy?.payload
-            ? migrateMealDates(migrateLegacy(legacy.payload))
-            : initialWorkspace(profile);
-        if (profile) {
-            trimMealCache(snapshot, recentMealRange(localDate()));
-        }
-        const commit = planCommit(null, snapshot);
-        if (legacy?.payload) commit.legacyRevision = legacy.revision;
+        const commit = planCommit(null, initialWorkspace(profile));
         await writeRows(syncstate, {
             put: [{ id: "sync", metadata: null, commit }],
             remove: [],
@@ -514,7 +419,8 @@ async function initializeWorkspace(
 
 /** Opens the separate RxDB database for an account or the local demo. */
 export function openStore(profile: Profile | null): Promise<WorkspaceStore> {
-    const name = `guacamole_${profile?.id.replaceAll("-", "") ?? "demo"}`;
+    // A new cache avoids opening records created with the old meal IDs.
+    const name = `guacamole_v2_${profile?.id.replaceAll("-", "") ?? "demo"}`;
     const open = openQueue.then(async () => {
         const previous = activeStore;
         if (previous?.name === name) return previous;

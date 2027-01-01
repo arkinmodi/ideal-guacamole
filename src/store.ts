@@ -67,12 +67,9 @@ function projectWorkspace(
         );
         ranges.push(history.range);
     }
-    const pending = local.pending.filter(
-        ({ sequence }) => sequence > (local.projectedThrough ?? 0),
-    );
     local.mealUsage = replayMealChanges(
         local.state,
-        pending,
+        local.pending,
         local.mealUsage,
         ranges,
     );
@@ -254,7 +251,6 @@ export async function applySyncBatch(
             local.mealUsage = reply.mealUsage;
         } else {
             if (
-                local.projectedThrough !== null ||
                 local.revision !== reply.sinceRevision ||
                 !sameRange(priorCoverage, local.mealCoverage)
             )
@@ -276,7 +272,6 @@ export async function applySyncBatch(
         );
         local.confirmedThrough = reply.through;
         local.revision = reply.revision;
-        local.projectedThrough = null;
         local.mealCoverage = recent;
         local.state.meals = local.state.meals.filter((meal) =>
             mealInRange(meal, recent),

@@ -256,7 +256,6 @@ erDiagram
         datetime updated_at
         string category
         date consumed_on
-        datetime day_start
         uuid food_id FK "cascade on food deletion"
         uuid? recipe_id FK "set null on recipe deletion"
         float quantity_consumed
@@ -364,9 +363,7 @@ history during sync.
 
 Store `MEAL.consumed_on` as the selected calendar date in `YYYY-MM-DD` format.
 Filter daily views and offline meal windows by date with an inclusive start and
-exclusive end. Store creation and update timestamps in UTC. Keep `day_start`,
-the UTC timestamp of the local midnight, for recipe ingredient IDs and to
-recover the logged day from older records.
+exclusive end. Store creation and update timestamps in UTC.
 
 ### Recipe Logging
 
@@ -380,11 +377,10 @@ recover the logged day from older records.
 - Per user, group recipe logs by the calendar date, meal category, and
   `recipe_id`. Use one group per combination and scale portions with the serving
   count.
-- Derive each recipe meal's ID from the **idempotency key** of `user_id`, UTC
-  day start, category, `recipe_id`, and `food_id`. Compute the day start at save
-  time and keep it with the original ingredient IDs and amounts for retries
-  during the current session. Insert missing rows and set existing quantities to
-  the calculated amounts.
+- Derive each recipe meal's ID from `user_id`, `consumed_on`, `category`,
+  `recipe_id`, and `food_id`. Keep the selected date and ingredient amounts with
+  the queued command so retries use the same IDs. Insert missing rows and set
+  existing quantities to the calculated amounts.
 - Show each logged ingredient as its own row, grouped by category and sorted by
   creation time. Edit or delete that row independently. When a recipe ingredient
   moves to another day or category, save it under the new deterministic key.

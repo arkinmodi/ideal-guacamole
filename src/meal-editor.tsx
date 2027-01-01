@@ -1,6 +1,5 @@
 import { useId, useRef, useState } from "react";
 import type { MouseEvent, ReactNode, SubmitEvent } from "react";
-import { consumedDate } from "../shared/meal-date.ts";
 import { mealCalories, unitLabel } from "../shared/model.ts";
 import type {
     Food,
@@ -90,7 +89,7 @@ export function MealEditor({
     onEditItem,
 }: MealEditorProps) {
     const row = item.kind === "food" ? item.meal : undefined;
-    const initialDate = row ? consumedDate(row) : date;
+    const initialDate = row?.consumed_on ?? date;
     const notes = item.kind === "food" ? item.food.notes.trim() : "";
     const notesDialog = useRef<HTMLDialogElement>(null);
     const notesTitleId = useId();

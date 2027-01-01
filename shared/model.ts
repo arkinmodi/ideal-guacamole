@@ -1,6 +1,5 @@
 import { v5 as uuidV5 } from "uuid";
 import { z } from "zod";
-import { consumedDate } from "./meal-date.ts";
 
 export const categories = ["Breakfast", "Lunch", "Dinner", "Snack"] as const;
 export const units = { 0: "g", 1: "mL", 2: "serving" };
@@ -66,9 +65,7 @@ const quantity = z.number().nonnegative();
 const name = z.string().trim().min(1).max(120);
 export const categorySchema = z.enum(categories);
 const dateAndCategory = {
-    // Older offline commands can still carry the original timestamp.
-    consumed_on: z.union([z.iso.date(), timestamp]),
-    day_start: timestamp,
+    consumed_on: z.iso.date(),
     category: categorySchema,
 };
 const ingredient = z.object({ food_id: id, quantity });
@@ -156,7 +153,7 @@ export const operationSchema = z.discriminatedUnion("type", [
         type: z.literal("group.move"),
         at: timestamp,
         id,
-        from_day_start: timestamp,
+        from_consumed_on: z.iso.date(),
         from_category: categorySchema,
         ...dateAndCategory,
     }),
@@ -205,7 +202,6 @@ interface RecipeIngredient extends Ingredient {
 export interface MealDate {
     category: Category;
     consumed_on: string;
-    day_start: string;
 }
 
 export interface Meal extends OwnedRecord, MealDate {
@@ -280,12 +276,12 @@ function uniqueIngredients(ingredients: Ingredient[], foods: Food[]) {
  */
 function recipeMealId(
     owner: string,
-    dayStart: string,
+    date: string,
     category: Category,
     recipeId: string,
     foodId: string,
 ) {
-    const key = JSON.stringify([owner, dayStart, category, recipeId, foodId]);
+    const key = JSON.stringify([owner, date, category, recipeId, foodId]);
     return uuidV5(key, "359ff3c0-8225-4809-8478-a3fe64f97efd");
 }
 
@@ -295,7 +291,7 @@ function recipeMealId(
 function inGroup(meal: Meal, id: string, date: string, category: Category) {
     return (
         meal.recipe_id === id &&
-        consumedDate(meal) === date &&
+        meal.consumed_on === date &&
         meal.category === category
     );
 }
@@ -306,8 +302,7 @@ function inGroup(meal: Meal, id: string, date: string, category: Category) {
 function mealDate(change: MealDate & { at: string }) {
     return {
         category: change.category,
-        consumed_on: consumedDate(change),
-        day_start: change.day_start,
+        consumed_on: change.consumed_on,
         updated_at: change.at,
     };
 }
@@ -323,23 +318,12 @@ function logRecipe(
     for (const { food_id, quantity } of change.ingredients) {
         const id = recipeMealId(
             state.profile.id,
-            change.day_start,
+            change.consumed_on,
             change.category,
             change.id,
             food_id,
         );
-        const existing =
-            state.meals.find((meal) => meal.id === id) ??
-            state.meals.find(
-                (meal) =>
-                    meal.food_id === food_id &&
-                    inGroup(
-                        meal,
-                        change.id,
-                        consumedDate(change),
-                        change.category,
-                    ),
-            );
+        const existing = state.meals.find((meal) => meal.id === id);
         if (existing) {
             existing.quantity_consumed = quantity;
             existing.updated_at = change.at;
@@ -559,35 +543,20 @@ export function applyChange(
         }
         case "meal.edit": {
             const meal = requireRecord(state.meals, change.id, "This meal");
-            const date = consumedDate(change);
-            const sameDay = consumedDate(meal) === date;
-            const dayStart = sameDay ? meal.day_start : change.day_start;
+            const date = change.consumed_on;
             if (
                 meal.recipe_id &&
-                (!sameDay || meal.category !== change.category)
+                (meal.consumed_on !== date || meal.category !== change.category)
             ) {
                 const { recipe_id, food_id } = meal;
                 const id = recipeMealId(
                     user_id,
-                    dayStart,
+                    date,
                     change.category,
                     recipe_id,
                     food_id,
                 );
-                if (
-                    state.meals.some(
-                        (row) =>
-                            row.id !== meal.id &&
-                            (row.id === id ||
-                                (row.food_id === food_id &&
-                                    inGroup(
-                                        row,
-                                        recipe_id,
-                                        date,
-                                        change.category,
-                                    ))),
-                    )
-                ) {
+                if (state.meals.some((row) => row.id === id)) {
                     throw new ChangeError(
                         "This ingredient is already logged for that recipe on the destination day and category.",
                     );
@@ -595,30 +564,34 @@ export function applyChange(
                 meal.id = id;
             }
             Object.assign(meal, mealDate(change), {
-                day_start: dayStart,
                 quantity_consumed: change.quantity_consumed,
             });
             break;
         }
         case "group.move": {
-            const { id, from_day_start, from_category, day_start, category } =
-                change;
-            const group = state.meals.filter(
-                (meal) =>
-                    meal.recipe_id === id &&
-                    meal.day_start === from_day_start &&
-                    meal.category === from_category,
+            const {
+                id,
+                from_consumed_on,
+                from_category,
+                consumed_on,
+                category,
+            } = change;
+            const group = state.meals.filter((meal) =>
+                inGroup(meal, id, from_consumed_on, from_category),
             );
             if (!group.length)
                 throw new ChangeError(
                     "This logged recipe is no longer available.",
                 );
-            if (from_day_start !== day_start || from_category !== category) {
+            if (
+                from_consumed_on !== consumed_on ||
+                from_category !== category
+            ) {
                 if (
                     state.meals.some(
                         (meal) =>
                             !group.includes(meal) &&
-                            inGroup(meal, id, consumedDate(change), category),
+                            inGroup(meal, id, consumed_on, category),
                     )
                 ) {
                     throw new ChangeError(
@@ -630,7 +603,7 @@ export function applyChange(
                 Object.assign(meal, mealDate(change), {
                     id: recipeMealId(
                         user_id,
-                        day_start,
+                        consumed_on,
                         category,
                         id,
                         meal.food_id,
