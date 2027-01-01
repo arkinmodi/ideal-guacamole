@@ -302,12 +302,10 @@ function Workspace({
         online,
         history,
     } = useWorkspace(profile, week, updateUsername);
+    const selectedHistory =
+        history && coversMeals(history.range, week) ? history : null;
     const activeHistory =
-        history &&
-        history.revision === data?.revision &&
-        coversMeals(history.range, week)
-            ? history
-            : null;
+        selectedHistory?.revision === data?.revision ? selectedHistory : null;
     const state = useMemo(() => {
         if (!data) return null;
         return profile
@@ -430,6 +428,7 @@ function Workspace({
     // Keep the meal form mounted so going back preserves the draft.
     const newMealItem = page.kind === "create" ? page.item : editingItem;
     let editorItem: MealEditorItem | undefined;
+    let waitingForHistory = false;
     if (state && newMealItem) {
         const item = newMealItem;
         if (item.kind === "food") {
@@ -452,7 +451,19 @@ function Workspace({
         }
     } else if (page.kind === "edit") {
         const row = mealDay?.entries.find(({ meal }) => meal.id === page.id);
-        if (row) editorItem = { kind: "food", ...row };
+        if (row) {
+            editorItem = { kind: "food", ...row };
+        } else if (!dayAvailable) {
+            // Retain the draft while the historical row is being refreshed.
+            const meal = selectedHistory?.meals.find(
+                ({ id }) => id === page.id,
+            );
+            const food = state?.foods.find(({ id }) => id === meal?.food_id);
+            if (meal && food) {
+                editorItem = { kind: "food", meal, food };
+                waitingForHistory = true;
+            }
+        }
     }
 
     return (
@@ -674,6 +685,11 @@ function Workspace({
                     )}
                     {(newMealItem || page.kind === "edit") && (
                         <div hidden={editingItem !== undefined}>
+                            {waitingForHistory && (
+                                <p className="meal-empty" role="status">
+                                    {historyMessage}
+                                </p>
+                            )}
                             {editorItem ? (
                                 <MealEditor
                                     key={
@@ -684,7 +700,7 @@ function Workspace({
                                     item={editorItem}
                                     date={date}
                                     commit={commit}
-                                    busy={busy}
+                                    busy={busy || waitingForHistory}
                                     onSaved={(nextDate) =>
                                         navigate(
                                             { kind: "meals" },

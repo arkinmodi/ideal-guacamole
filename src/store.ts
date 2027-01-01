@@ -58,7 +58,7 @@ function projectWorkspace(
 ): WorkspaceData {
     const local = structuredClone(snapshot);
     const ranges = local.mealCoverage ? [local.mealCoverage] : [];
-    if (history) {
+    if (history?.revision === local.revision) {
         const localIds = new Set(local.state.meals.map(({ id }) => id));
         local.state.meals.push(
             ...structuredClone(history.meals).filter(

@@ -130,7 +130,7 @@ export function MealEditor({
     /** Saves the submitted values with one operation in the local outbox. */
     async function save(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (unavailable || !validAmount) return;
+        if (busy || unavailable || !validAmount) return;
         const values = new FormData(event.currentTarget);
         const selectedDate = String(values.get("date"));
         const fields = {
@@ -168,7 +168,7 @@ export function MealEditor({
 
     /** Removes just the selected meal, including when it came from a recipe. */
     async function remove() {
-        if (!row || !window.confirm("Delete this meal?")) return;
+        if (busy || !row || !window.confirm("Delete this meal?")) return;
         if (await commit({ type: "meal.delete", id: row.id }, "Meal deleted."))
             onSaved(date);
     }
