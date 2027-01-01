@@ -15,7 +15,9 @@ export type WorkspaceChange = {
 export type MealChange = Extract<WorkspaceChange, { collection: "meals" }>;
 
 export type SyncEvent =
-    WorkspaceChange | { collection: "mealUsage"; usage: MealUsage };
+    | WorkspaceChange
+    | { collection: "profile" }
+    | { collection: "mealUsage"; usage: MealUsage };
 
 export interface RevisionChanges {
     revision: number;

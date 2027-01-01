@@ -6,9 +6,11 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 import { randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
-import type { WorkspaceRows } from "../../shared/changes.ts";
+import type { AppState } from "../../shared/model.ts";
 import { syncEvents, workspaceChanges } from "../changes.ts";
+import { publicProfile } from "../storage.ts";
 import type {
+    Account,
     DeviceCursor,
     SyncCheckpoint,
     WorkspaceCommit,
@@ -214,19 +216,24 @@ export async function readCheckpoint(
     }
 }
 
-/** Reads the entity rows and checks they still belong to the requested revision. */
+/** Reads the workspace and checks it still belongs to the requested revision. */
 export async function readWorkspace(
     ownerId: string,
     revision: number,
-): Promise<WorkspaceRows | null> {
-    const rows = await readEntityRows(ownerId);
+): Promise<AppState | null> {
+    const [rows, account] = await Promise.all([
+        readEntityRows(ownerId),
+        getItem<Account>(tables.users, { id: ownerId }),
+    ]);
     const latest = await getItem<VersionRecord>(
         tables.sync,
         versionKey(ownerId),
     );
-    return latest?.pending_write || (latest?.revision ?? 0) !== revision
+    return !account ||
+        latest?.pending_write ||
+        (latest?.revision ?? 0) !== revision
         ? null
-        : rows;
+        : { ...rows, profile: publicProfile(account) };
 }
 
 /** Packs staged actions below the transaction and DynamoDB item size limits. */
@@ -321,13 +328,26 @@ export async function commitWorkspace(
     const { ownerId, deviceId, cursor, expectedRevision, before, after } =
         commit;
     const rows = workspaceChanges(before, after);
+    const events = [...syncEvents(before, after, rows)];
+    const writes = entityWrites(ownerId, rows);
+    if (before.profile.calorie_goal !== after.profile.calorie_goal) {
+        events.push({ collection: "profile" });
+        // The final staged transaction publishes the revision and the goal together.
+        writes.push({
+            Update: {
+                TableName: tables.users,
+                Key: { id: ownerId },
+                UpdateExpression: "SET calorie_goal = :goal",
+                ConditionExpression: "attribute_exists(id)",
+                ExpressionAttributeValues: {
+                    ":goal": after.profile.calorie_goal,
+                },
+            },
+        });
+    }
     const changes = [
-        ...entityWrites(ownerId, rows),
-        ...journalWrites(
-            ownerId,
-            expectedRevision + 1,
-            syncEvents(before, after, rows),
-        ),
+        ...journalWrites(ownerId, expectedRevision + 1, events),
+        ...writes,
     ];
     if (changes.length + 2 > transactionLimit)
         return stageWrite(commit, changes);

@@ -1,10 +1,20 @@
 import type { SyncNotice } from "../shared/api.ts";
-import type { RevisionChanges, WorkspaceRows } from "../shared/changes.ts";
-import type { Profile } from "../shared/model.ts";
+import type { RevisionChanges } from "../shared/changes.ts";
+import type { AppState, Profile } from "../shared/model.ts";
 
 export interface Account extends Profile {
     username: string;
     password_hash: string;
+}
+
+/** Selects the account fields that can be sent to the browser. */
+export function publicProfile({
+    id,
+    first_name,
+    last_name,
+    calorie_goal,
+}: Account): Profile {
+    return { id, first_name, last_name, calorie_goal };
 }
 
 export interface Session {
@@ -28,8 +38,8 @@ export interface WorkspaceCommit {
     deviceId: string;
     expectedRevision: number;
     cursor: DeviceCursor;
-    before: WorkspaceRows;
-    after: WorkspaceRows;
+    before: AppState;
+    after: AppState;
 }
 
 /** Signals that an account already owns the requested username. */
@@ -56,11 +66,8 @@ export interface Storage {
         ownerId: string,
         deviceId: string,
     ): Promise<SyncCheckpoint | null>;
-    /** Reads related rows at the expected revision, or returns null if they changed. */
-    readWorkspace(
-        ownerId: string,
-        revision: number,
-    ): Promise<WorkspaceRows | null>;
+    /** Reads the profile and related rows at the expected revision. */
+    readWorkspace(ownerId: string, revision: number): Promise<AppState | null>;
     /** Reads a contiguous revision interval, or returns null when history is unavailable. */
     readChanges(
         ownerId: string,
