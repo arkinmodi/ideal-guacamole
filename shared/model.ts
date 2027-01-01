@@ -61,7 +61,14 @@ export type Nutrient = (typeof nutrients)[number];
 
 const id = z.uuid();
 const timestamp = z.iso.datetime();
-const quantity = z.number().nonnegative();
+// Keep persisted numbers within the DynamoDB client's supported range.
+const minPositiveAmount = 1e-130;
+const boundedAmount = z.number().max(Number.MAX_SAFE_INTEGER);
+const quantity = boundedAmount
+    .nonnegative()
+    .refine((value) => value === 0 || value >= minPositiveAmount, {
+        error: "Amount is too small.",
+    });
 const name = z.string().trim().min(1).max(120);
 export const categorySchema = z.enum(categories);
 const dateAndCategory = {
@@ -74,7 +81,7 @@ const foodFields = z.object({
     manufacturer: z.string().trim().max(120).default(""),
     notes: z.string().trim().max(1000).default(""),
     calories: z.int().nonnegative(),
-    serving_size: z.number().positive(),
+    serving_size: boundedAmount.min(minPositiveAmount),
     serving_size_units: servingUnitSchema,
     ...(Object.fromEntries(
         nutrients.map((field) => [field, quantity.default(0)]),
