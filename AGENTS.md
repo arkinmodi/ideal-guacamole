@@ -21,3 +21,4 @@ application.
 - End commit messages with all `Co-authored-by` lines together: no blank line
   between them, nothing after them. GitHub drops the credit of any line outside
   the last paragraph.
+- Make sure to state the human-readable name of the model.
