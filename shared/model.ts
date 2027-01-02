@@ -59,6 +59,17 @@ export const nutrients = [
 
 export type Category = (typeof categories)[number];
 export type Nutrient = (typeof nutrients)[number];
+export type NutrientGoalField = `${Nutrient}_goal`;
+/** Optional daily targets in whole nanograms. Missing and zero goals are unset. */
+export type NutrientGoals = Partial<Record<NutrientGoalField, number>>;
+export const nanogramsPerGram = 1_000_000_000;
+
+/** Names the profile's integer field for a nutrient's daily target. */
+export function nutrientGoalField(nutrient: Nutrient): NutrientGoalField {
+    return `${nutrient}_goal`;
+}
+
+export const nutrientGoalFields = nutrients.map(nutrientGoalField);
 
 const id = z.uuid();
 const timestamp = z.iso.datetime();
@@ -70,8 +81,39 @@ const quantity = boundedAmount
     .refine((value) => value === 0 || value >= minPositiveAmount, {
         error: "Amount is too small.",
     });
-const nutrientGoalsSchema = z.partialRecord(z.enum(nutrients), quantity);
-export type NutrientGoals = z.output<typeof nutrientGoalsSchema>;
+const legacyNutrientGoalsSchema = z.partialRecord(z.enum(nutrients), quantity);
+const nutrientGoalSchema = z.int().nonnegative().optional();
+const goalProperties = Object.fromEntries(
+    nutrientGoalFields.map((field) => [field, nutrientGoalSchema]),
+) as Record<NutrientGoalField, typeof nutrientGoalSchema>;
+type StoredNutrientGoals = NutrientGoals & {
+    nutrient_goals?: z.output<typeof legacyNutrientGoalsSchema>;
+};
+
+/** Reads integer goals, converting goals saved in grams by the earlier format. */
+function readNutrientGoals(source: StoredNutrientGoals): NutrientGoals {
+    const goals: NutrientGoals = {};
+    for (const nutrient of nutrients) {
+        const field = nutrientGoalField(nutrient);
+        const goal = source[field];
+        const legacyGrams = source.nutrient_goals?.[nutrient];
+        if (goal !== undefined) {
+            goals[field] = goal;
+        } else if (legacyGrams !== undefined) {
+            goals[field] =
+                legacyGrams === 0
+                    ? 0
+                    : Math.min(
+                          Number.MAX_SAFE_INTEGER,
+                          Math.max(
+                              1,
+                              Math.round(legacyGrams * nanogramsPerGram),
+                          ),
+                      );
+        }
+    }
+    return goals;
+}
 
 const name = z.string().trim().min(1).max(120);
 export const categorySchema = z.enum(categories);
@@ -104,7 +146,9 @@ export const operationSchema = z.discriminatedUnion("type", [
     z.object({
         type: z.literal("profile.set-goals"),
         calorie_goal: calorieGoalSchema.optional(),
-        nutrient_goals: nutrientGoalsSchema.optional(),
+        ...goalProperties,
+        // Pending offline edits may still carry the previous gram values.
+        nutrient_goals: legacyNutrientGoalsSchema.optional(),
     }),
     z.object({
         type: z.literal("food.create"),
@@ -206,13 +250,25 @@ export type FoodInput = z.input<typeof foodFields>;
 export type QuickMealFoodInput = z.input<typeof quickMealFoodFields>;
 export type Ingredient = z.output<typeof ingredient>;
 
-export interface Profile {
+export interface Profile extends NutrientGoals {
     id: string;
     first_name: string;
     last_name: string;
     calorie_goal: number;
-    /** Daily nutrient goals in grams. Missing and zero values are unset. */
-    nutrient_goals?: NutrientGoals;
+}
+
+export type StoredProfile = Profile & StoredNutrientGoals;
+
+/** Selects the public fields and upgrades goal values from older profiles. */
+export function publicProfile(profile: StoredProfile): Profile {
+    const { id, first_name, last_name, calorie_goal } = profile;
+    return {
+        id,
+        first_name,
+        last_name,
+        calorie_goal,
+        ...readNutrientGoals(profile),
+    };
 }
 
 interface OwnedRecord {
@@ -466,13 +522,8 @@ export function applyChange(
             state.profile = {
                 ...state.profile,
                 calorie_goal: change.calorie_goal ?? state.profile.calorie_goal,
-                ...(change.type === "profile.set-goals" && change.nutrient_goals
-                    ? {
-                          nutrient_goals: {
-                              ...state.profile.nutrient_goals,
-                              ...change.nutrient_goals,
-                          },
-                      }
+                ...(change.type === "profile.set-goals"
+                    ? readNutrientGoals(change)
                     : {}),
             };
             break;

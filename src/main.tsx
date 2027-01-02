@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import type { Subscription } from "rxjs";
 import type { AccountProfile } from "../shared/api.ts";
 import type { MealRange } from "../shared/meals.ts";
+import { publicProfile } from "../shared/model.ts";
 import type { Profile } from "../shared/model.ts";
 import { CreateFood, EditFood, QuickMealEditor } from "./food-editor.tsx";
 import { RecipeEditor } from "./recipes.tsx";
@@ -120,15 +121,7 @@ function useWorkspace(
     useEffect(() => {
         let cancelled = false;
         let subscription: Subscription | undefined;
-        const workspaceProfile = profile && {
-            id: profile.id,
-            first_name: profile.first_name,
-            last_name: profile.last_name,
-            calorie_goal: profile.calorie_goal,
-            ...(profile.nutrient_goals && {
-                nutrient_goals: profile.nutrient_goals,
-            }),
-        };
+        const workspaceProfile = profile && publicProfile(profile);
         openStore(workspaceProfile)
             .then((localWorkspace) => {
                 if (cancelled) return;
@@ -589,7 +582,7 @@ function Workspace({
                             <DailyMacros
                                 view={mealDay}
                                 available={dayAvailable}
-                                goals={state.profile.nutrient_goals}
+                                goals={state.profile}
                             />
                             <MealFeed
                                 entries={mealDay.entries}
@@ -629,7 +622,7 @@ function Workspace({
                             <DailyNutrition
                                 totals={mealDay.nutrientTotals}
                                 available={dayAvailable}
-                                goals={state.profile.nutrient_goals}
+                                goals={state.profile}
                             />
                         </div>
                     )}

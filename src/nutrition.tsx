@@ -1,25 +1,20 @@
-import { nutrients } from "../shared/model.ts";
+import {
+    nanogramsPerGram,
+    nutrientGoalField,
+    nutrients,
+} from "../shared/model.ts";
 import type { Food, Nutrient, NutrientGoals } from "../shared/model.ts";
 
-const unitExponents = { g: 0, mg: 3, µg: 6 };
-export type NutrientUnit = keyof typeof unitExponents;
+export const nanogramsPerUnit = {
+    g: nanogramsPerGram,
+    mg: 1_000_000,
+    µg: 1_000,
+};
+export type NutrientUnit = keyof typeof nanogramsPerUnit;
 
 const nutrientNumber = new Intl.NumberFormat(undefined, {
     maximumFractionDigits: 3,
 });
-
-/** Converts a nutrient amount without introducing decimal artifacts in goal inputs. */
-export function convertNutrientAmount(
-    amount: number,
-    unit: NutrientUnit,
-    direction: "from-grams" | "to-grams",
-): number {
-    const exponent = unitExponents[unit];
-    if (exponent === 0 || !Number.isFinite(amount)) return amount;
-    const [digits, power] = amount.toExponential().split("e");
-    const shift = direction === "from-grams" ? exponent : -exponent;
-    return Number(`${digits}e${Number(power) + shift}`);
-}
 
 /** Initializes the totals for every tracked nutrient. */
 export function emptyNutrientTotals(): Record<Nutrient, number> {
@@ -114,19 +109,18 @@ export const nutrientGroups = [
 /** Displays a nutrient total with its daily goal underneath. */
 export function NutrientAmount({
     grams,
-    goalGrams = 0,
+    goalNanograms = 0,
     unit,
     formatter = nutrientNumber,
 }: {
     grams: number;
-    goalGrams?: number;
+    goalNanograms?: number;
     unit: NutrientUnit;
     formatter?: Intl.NumberFormat;
 }) {
-    const total = formatter.format(
-        convertNutrientAmount(grams, unit, "from-grams"),
-    );
-    const goal = convertNutrientAmount(goalGrams, unit, "from-grams");
+    const scale = nanogramsPerUnit[unit];
+    const total = formatter.format(grams * (nanogramsPerGram / scale));
+    const goal = goalNanograms / scale;
     return (
         <>
             {total}
@@ -179,7 +173,9 @@ export function DailyNutrition({
                             <dd>
                                 <NutrientAmount
                                     grams={totals[nutrient]}
-                                    goalGrams={goals?.[nutrient]}
+                                    goalNanograms={
+                                        goals?.[nutrientGoalField(nutrient)]
+                                    }
                                     unit={unit}
                                 />
                             </dd>

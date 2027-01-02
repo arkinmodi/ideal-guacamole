@@ -17,7 +17,7 @@ import { offlineMealRangeSchema } from "../shared/api.ts";
 import { ingredientId } from "../shared/changes.ts";
 import { countMealUsage, mealInRange } from "../shared/meals.ts";
 import type { MealRange } from "../shared/meals.ts";
-import { emptyState } from "../shared/model.ts";
+import { emptyState, publicProfile } from "../shared/model.ts";
 import type { Profile } from "../shared/model.ts";
 import { createDemo } from "./demo.ts";
 import { addWorkspaceCollections } from "./workspace-schema.ts";
@@ -181,7 +181,11 @@ async function writeRows<Row extends { id: string }>(
 async function finishCommit(collections: Collections, commit: LocalCommit) {
     const writes: CollectionWrites = commit.writes;
     const results = await Promise.allSettled([
-        writeRows(collections.profiles, writes.profiles),
+        // An interrupted commit can still contain a profile from before migration.
+        writeRows(collections.profiles, {
+            ...writes.profiles,
+            put: writes.profiles.put.map(publicProfile),
+        }),
         writeRows(collections.foodhistories, writes.foodhistories),
         writeRows(collections.foods, writes.foods),
         writeRows(collections.recipes, writes.recipes),

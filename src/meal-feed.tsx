@@ -1,6 +1,12 @@
 import { mealInRange, weeklyMealDays } from "../shared/meals.ts";
 import type { MealRange } from "../shared/meals.ts";
-import { categories, mealCalories, unitLabel } from "../shared/model.ts";
+import {
+    categories,
+    mealCalories,
+    nanogramsPerGram,
+    nutrientGoalField,
+    unitLabel,
+} from "../shared/model.ts";
 import type {
     AppState,
     Food,
@@ -273,7 +279,9 @@ export function DailyMacros({
                 <dl className="meal-macros">
                     {macroRows.map(([nutrient, label, unit]) => {
                         const total = totals[nutrient];
-                        const goal = goals?.[nutrient] ?? 0;
+                        const goalNanograms =
+                            goals?.[nutrientGoalField(nutrient)] ?? 0;
+                        const goal = goalNanograms / nanogramsPerGram;
                         const overGoal = goal > 0 && total > goal;
                         return (
                             <div key={nutrient}>
@@ -281,7 +289,7 @@ export function DailyMacros({
                                 <dd data-over-goal={overGoal || undefined}>
                                     <NutrientAmount
                                         grams={total}
-                                        goalGrams={goal}
+                                        goalNanograms={goalNanograms}
                                         unit={unit}
                                         formatter={mealNumber}
                                     />

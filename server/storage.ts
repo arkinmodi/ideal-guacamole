@@ -1,27 +1,10 @@
 import type { SyncNotice } from "../shared/api.ts";
 import type { RevisionChanges } from "../shared/changes.ts";
-import type { AppState, Profile } from "../shared/model.ts";
+import type { AppState, StoredProfile } from "../shared/model.ts";
 
-export interface Account extends Profile {
+export interface Account extends StoredProfile {
     username: string;
     password_hash: string;
-}
-
-/** Selects the account fields that can be sent to the browser. */
-export function publicProfile({
-    id,
-    first_name,
-    last_name,
-    calorie_goal,
-    nutrient_goals,
-}: Account): Profile {
-    return {
-        id,
-        first_name,
-        last_name,
-        calorie_goal,
-        ...(nutrient_goals && { nutrient_goals }),
-    };
 }
 
 export interface Session {

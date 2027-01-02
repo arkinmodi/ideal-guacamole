@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { SubmitEvent } from "react";
+import { nutrientGoalField } from "../shared/model.ts";
 import type { Nutrient, NutrientGoals, Profile } from "../shared/model.ts";
-import { convertNutrientAmount, nutrientGroups } from "./nutrition.tsx";
+import { nanogramsPerUnit, nutrientGroups } from "./nutrition.tsx";
 import type { NutrientUnit } from "./nutrition.tsx";
 import type { CommitChange } from "./store.ts";
 
@@ -28,15 +29,13 @@ export function GoalsForm({
         event.preventDefault();
         if (busy || !changed) return;
 
-        const nutrient_goals: NutrientGoals = {};
+        const goals: NutrientGoals = {};
         for (const { rows } of nutrientGroups) {
             for (const [nutrient, , unit] of rows) {
                 const value = draft[nutrient];
                 if (value !== undefined) {
-                    nutrient_goals[nutrient] = convertNutrientAmount(
-                        Number(value),
-                        unit,
-                        "to-grams",
+                    goals[nutrientGoalField(nutrient)] = Math.round(
+                        Number(value) * nanogramsPerUnit[unit],
                     );
                 }
             }
@@ -50,7 +49,7 @@ export function GoalsForm({
                         calorie_goal === undefined
                             ? undefined
                             : Number(calorie_goal),
-                    nutrient_goals,
+                    ...goals,
                 },
                 "Goals saved.",
             )
@@ -66,6 +65,7 @@ export function GoalsForm({
         unit: NutrientUnit | "kcal",
         goal: number,
     ) {
+        const scale = unit === "kcal" ? 1 : nanogramsPerUnit[unit];
         return (
             <label className="meal-field" key={field}>
                 {label} ({unit})
@@ -73,8 +73,8 @@ export function GoalsForm({
                     type="number"
                     inputMode={unit === "kcal" ? "numeric" : "decimal"}
                     min={0}
-                    max={unit === "kcal" ? Number.MAX_SAFE_INTEGER : undefined}
-                    step={unit === "kcal" ? 1 : "any"}
+                    max={Number.MAX_SAFE_INTEGER / scale}
+                    step={1 / scale}
                     required
                     value={draft[field] ?? String(goal)}
                     disabled={busy}
@@ -116,11 +116,8 @@ export function GoalsForm({
                                 nutrient,
                                 label,
                                 unit,
-                                convertNutrientAmount(
-                                    profile.nutrient_goals?.[nutrient] ?? 0,
-                                    unit,
-                                    "from-grams",
-                                ),
+                                (profile[nutrientGoalField(nutrient)] ?? 0) /
+                                    nanogramsPerUnit[unit],
                             ),
                         )}
                     </div>

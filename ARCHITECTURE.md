@@ -35,8 +35,8 @@ state-changing requests.
 For every authenticated request, look up the cookie's `SESSION` and check its
 expiration on the server. Use `SESSION.user_id` to authorize reads and writes
 within that tenant. Keep session records and credential fields server-side. Sync
-only `id`, `first_name`, `last_name`, `calorie_goal`, and `nutrient_goals` from
-`USER` to IndexedDB.
+only `id`, `first_name`, `last_name`, `calorie_goal`, and the individual
+nutrient goal fields from `USER` to IndexedDB.
 
 Logout deletes the current session, clears its cookie, stops account sync, and
 returns to the sign-in screen. If a session expires while the app is offline,
@@ -181,7 +181,46 @@ erDiagram
         string first_name
         string last_name
         int calorie_goal
-        map nutrient_goals
+        int? fat_goal
+        int? saturated_fat_goal
+        int? trans_fat_goal
+        int? carbohydrate_goal
+        int? dietary_fibre_goal
+        int? soluble_fibre_goal
+        int? insoluble_fibre_goal
+        int? sugar_goal
+        int? protein_goal
+        int? cholesterol_goal
+        int? sodium_goal
+        int? potassium_goal
+        int? calcium_goal
+        int? iron_goal
+        int? vitamin_a_goal
+        int? vitamin_c_goal
+        int? vitamin_d_goal
+        int? vitamin_e_goal
+        int? vitamin_k_goal
+        int? vitamin_b1_goal
+        int? vitamin_b2_goal
+        int? vitamin_b3_goal
+        int? vitamin_b5_goal
+        int? vitamin_b6_goal
+        int? vitamin_b7_goal
+        int? vitamin_b9_goal
+        int? vitamin_b12_goal
+        int? choline_goal
+        int? phosphorus_goal
+        int? iodide_goal
+        int? zinc_goal
+        int? selenium_goal
+        int? copper_goal
+        int? magnesium_goal
+        int? manganese_goal
+        int? chromium_goal
+        int? molybdenum_goal
+        int? chloride_goal
+        int? caffeine_goal
+        int? taurine_goal
     }
 
     SESSION {
@@ -315,8 +354,9 @@ profile whose `id` owns its sample data.
   `serving_size_units`.
 - Store calories per serving and other nutrients in grams per serving. Store and
   report unknown nutrients as zero.
-- Store daily calorie goals in kcal and daily nutrient goals in grams. Missing
-  and zero nutrient goals are unset, as is a zero calorie goal.
+- Store the daily calorie goal in kcal and each daily nutrient goal in whole
+  nanograms in its own `<nutrient>_goal` field. Display nutrient goals in the
+  same unit as the daily total. A missing or zero goal is unset.
 - Store meal and ingredient quantities in their food's unit. Convert food
   servings by multiplying the serving count by `FOOD.serving_size`.
 - Calculate each meal's calories as

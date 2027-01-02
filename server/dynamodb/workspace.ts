@@ -6,10 +6,9 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 import { randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
-import { nutrients } from "../../shared/model.ts";
+import { nutrientGoalFields, publicProfile } from "../../shared/model.ts";
 import type { AppState } from "../../shared/model.ts";
 import { syncEvents, workspaceChanges } from "../changes.ts";
-import { publicProfile } from "../storage.ts";
 import type {
     Account,
     DeviceCursor,
@@ -24,6 +23,7 @@ import type { EntityWrite } from "./entities.ts";
 const transactionLimit = 100;
 const writeChunkSize = 32;
 const maxWriteChunkBytes = 180 * 1024;
+const profileGoalFields = ["calorie_goal", ...nutrientGoalFields] as const;
 
 interface PendingWrite {
     id: string;
@@ -332,26 +332,40 @@ export async function commitWorkspace(
     const events = [...syncEvents(before, after, rows)];
     const writes = entityWrites(ownerId, rows);
     if (
-        before.profile.calorie_goal !== after.profile.calorie_goal ||
-        nutrients.some(
-            (nutrient) =>
-                (before.profile.nutrient_goals?.[nutrient] ?? 0) !==
-                (after.profile.nutrient_goals?.[nutrient] ?? 0),
+        profileGoalFields.some(
+            (field) =>
+                (before.profile[field] ?? 0) !== (after.profile[field] ?? 0),
         )
     ) {
         events.push({ collection: "profile" });
+        const goals = profileGoalFields.flatMap((field, index) => {
+            const value = after.profile[field];
+            return value === undefined
+                ? []
+                : [
+                      {
+                          field,
+                          name: `#goal${index}`,
+                          param: `:goal${index}`,
+                          value,
+                      },
+                  ];
+        });
         // The final staged transaction publishes the revision and goals together.
         writes.push({
             Update: {
                 TableName: tables.users,
                 Key: { id: ownerId },
-                UpdateExpression:
-                    "SET calorie_goal = :calories, nutrient_goals = :nutrients",
+                UpdateExpression: `SET ${goals
+                    .map(({ name, param }) => `${name} = ${param}`)
+                    .join(", ")} REMOVE nutrient_goals`,
                 ConditionExpression: "attribute_exists(id)",
-                ExpressionAttributeValues: {
-                    ":calories": after.profile.calorie_goal,
-                    ":nutrients": after.profile.nutrient_goals ?? {},
-                },
+                ExpressionAttributeNames: Object.fromEntries(
+                    goals.map(({ name, field }) => [name, field]),
+                ),
+                ExpressionAttributeValues: Object.fromEntries(
+                    goals.map(({ param, value }) => [param, value]),
+                ),
             },
         });
     }
