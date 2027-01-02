@@ -279,17 +279,18 @@ export function DailyMacros({
                 <dl className="meal-macros">
                     {macroRows.map(([nutrient, label, unit]) => {
                         const total = totals[nutrient];
-                        const goalNanograms =
-                            goals?.[nutrientGoalField(nutrient)] ?? 0;
-                        const goal = goalNanograms / nanogramsPerGram;
-                        const overGoal = goal > 0 && total > goal;
+                        const totalNanograms = Math.round(
+                            total * nanogramsPerGram,
+                        );
+                        const goal = goals?.[nutrientGoalField(nutrient)] ?? 0;
+                        const overGoal = goal > 0 && totalNanograms > goal;
                         return (
                             <div key={nutrient}>
                                 <dt>{label}</dt>
                                 <dd data-over-goal={overGoal || undefined}>
                                     <NutrientAmount
                                         grams={total}
-                                        goalNanograms={goalNanograms}
+                                        goalNanograms={goal}
                                         unit={unit}
                                         formatter={mealNumber}
                                     />
@@ -302,7 +303,10 @@ export function DailyMacros({
                                                     ? "Over goal"
                                                     : undefined
                                             }
-                                            value={Math.min(total, goal)}
+                                            value={Math.min(
+                                                totalNanograms,
+                                                goal,
+                                            )}
                                             max={goal}
                                         />
                                     )}

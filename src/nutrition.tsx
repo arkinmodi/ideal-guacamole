@@ -15,6 +15,9 @@ export type NutrientUnit = keyof typeof nanogramsPerUnit;
 const nutrientNumber = new Intl.NumberFormat(undefined, {
     maximumFractionDigits: 3,
 });
+const goalNumber = new Intl.NumberFormat(undefined, {
+    maximumFractionDigits: 9,
+});
 
 /** Initializes the totals for every tracked nutrient. */
 export function emptyNutrientTotals(): Record<Nutrient, number> {
@@ -131,7 +134,7 @@ export function NutrientAmount({
                     Goal{" "}
                     {goal < 0.001
                         ? goal.toExponential()
-                        : nutrientNumber.format(goal)}
+                        : goalNumber.format(goal)}
                     {"\u00a0"}
                     {unit}
                 </small>
