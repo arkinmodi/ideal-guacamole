@@ -1,8 +1,8 @@
 import type { SyncNotice } from "../shared/api.ts";
 import type { RevisionChanges } from "../shared/changes.ts";
-import type { AppState, StoredProfile } from "../shared/model.ts";
+import type { AppState, Profile } from "../shared/model.ts";
 
-export interface Account extends StoredProfile {
+export interface Account extends Profile {
     username: string;
     password_hash: string;
 }

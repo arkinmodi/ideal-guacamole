@@ -60,8 +60,8 @@ export const nutrients = [
 export type Category = (typeof categories)[number];
 export type Nutrient = (typeof nutrients)[number];
 export type NutrientGoalField = `${Nutrient}_goal`;
-/** Optional daily targets in whole nanograms. Missing and zero goals are unset. */
-export type NutrientGoals = Partial<Record<NutrientGoalField, number>>;
+/** Daily targets in whole nanograms, with zero representing an unset goal. */
+export type NutrientGoals = Record<NutrientGoalField, number>;
 export const nanogramsPerGram = 1_000_000_000;
 
 /** Names the profile's integer field for a nutrient's daily target. */
@@ -70,6 +70,13 @@ export function nutrientGoalField(nutrient: Nutrient): NutrientGoalField {
 }
 
 export const nutrientGoalFields = nutrients.map(nutrientGoalField);
+export const profileGoalFields = [
+    "calorie_goal",
+    ...nutrientGoalFields,
+] as const;
+export const defaultNutrientGoals: Readonly<NutrientGoals> = Object.fromEntries(
+    nutrientGoalFields.map((field) => [field, 0]),
+) as NutrientGoals;
 
 const id = z.uuid();
 const timestamp = z.iso.datetime();
@@ -81,39 +88,10 @@ const quantity = boundedAmount
     .refine((value) => value === 0 || value >= minPositiveAmount, {
         error: "Amount is too small.",
     });
-const legacyNutrientGoalsSchema = z.partialRecord(z.enum(nutrients), quantity);
 const nutrientGoalSchema = z.int().nonnegative().optional();
 const goalProperties = Object.fromEntries(
     nutrientGoalFields.map((field) => [field, nutrientGoalSchema]),
 ) as Record<NutrientGoalField, typeof nutrientGoalSchema>;
-type StoredNutrientGoals = NutrientGoals & {
-    nutrient_goals?: z.output<typeof legacyNutrientGoalsSchema>;
-};
-
-/** Reads integer goals, converting goals saved in grams by the earlier format. */
-function readNutrientGoals(source: StoredNutrientGoals): NutrientGoals {
-    const goals: NutrientGoals = {};
-    for (const nutrient of nutrients) {
-        const field = nutrientGoalField(nutrient);
-        const goal = source[field];
-        const legacyGrams = source.nutrient_goals?.[nutrient];
-        if (goal !== undefined) {
-            goals[field] = goal;
-        } else if (legacyGrams !== undefined) {
-            goals[field] =
-                legacyGrams === 0
-                    ? 0
-                    : Math.min(
-                          Number.MAX_SAFE_INTEGER,
-                          Math.max(
-                              1,
-                              Math.round(legacyGrams * nanogramsPerGram),
-                          ),
-                      );
-        }
-    }
-    return goals;
-}
 
 const name = z.string().trim().min(1).max(120);
 export const categorySchema = z.enum(categories);
@@ -140,15 +118,9 @@ const quickMealFoodFields = foodFields.omit({
 
 export const operationSchema = z.discriminatedUnion("type", [
     z.object({
-        type: z.literal("profile.set-calorie-goal"),
-        calorie_goal: calorieGoalSchema,
-    }),
-    z.object({
         type: z.literal("profile.set-goals"),
         calorie_goal: calorieGoalSchema.optional(),
         ...goalProperties,
-        // Pending offline edits may still carry the previous gram values.
-        nutrient_goals: legacyNutrientGoalsSchema.optional(),
     }),
     z.object({
         type: z.literal("food.create"),
@@ -257,17 +229,17 @@ export interface Profile extends NutrientGoals {
     calorie_goal: number;
 }
 
-export type StoredProfile = Profile & StoredNutrientGoals;
-
-/** Selects the public fields and upgrades goal values from older profiles. */
-export function publicProfile(profile: StoredProfile): Profile {
+/** Selects the profile fields that can be shared with the browser. */
+export function publicProfile(profile: Profile): Profile {
     const { id, first_name, last_name, calorie_goal } = profile;
     return {
         id,
         first_name,
         last_name,
         calorie_goal,
-        ...readNutrientGoals(profile),
+        ...(Object.fromEntries(
+            nutrientGoalFields.map((field) => [field, profile[field]]),
+        ) as NutrientGoals),
     };
 }
 
@@ -517,15 +489,12 @@ export function applyChange(
 ) {
     const user_id = state.profile.id;
     switch (change.type) {
-        case "profile.set-calorie-goal":
         case "profile.set-goals": {
-            state.profile = {
-                ...state.profile,
-                calorie_goal: change.calorie_goal ?? state.profile.calorie_goal,
-                ...(change.type === "profile.set-goals"
-                    ? readNutrientGoals(change)
-                    : {}),
-            };
+            const profile = { ...state.profile };
+            for (const field of profileGoalFields) {
+                profile[field] = change[field] ?? profile[field];
+            }
+            state.profile = profile;
             break;
         }
         case "food.create":

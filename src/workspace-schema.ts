@@ -2,12 +2,7 @@ import type { RxCollection, RxDatabase, RxJsonSchema } from "rxdb/plugins/core";
 import type { SyncNotice } from "../shared/api.ts";
 import type { WorkspaceRows } from "../shared/changes.ts";
 import type { MealRange, MealUsage } from "../shared/meals.ts";
-import {
-    categories,
-    nutrientGoalFields,
-    nutrients,
-    publicProfile,
-} from "../shared/model.ts";
+import { categories, nutrientGoalFields, nutrients } from "../shared/model.ts";
 import type {
     AppState,
     Food,
@@ -15,7 +10,6 @@ import type {
     NutrientGoalField,
     Profile,
     Recipe,
-    StoredProfile,
 } from "../shared/model.ts";
 import type { QueuedChange } from "./meal-cache.ts";
 
@@ -80,23 +74,23 @@ const goal = {
     minimum: 0,
     maximum: Number.MAX_SAFE_INTEGER,
 } as const;
+const nutrientGoal = { ...goal, default: 0 } as const;
 const nullableText = { type: ["string", "null"] } as const;
 const owned = { id, user_id: text } as const;
 const nutrientFields = Object.fromEntries(
     nutrients.map((key) => [key, numeric]),
 ) as Record<(typeof nutrients)[number], typeof numeric>;
 const goalFields = Object.fromEntries(
-    nutrientGoalFields.map((field) => [field, goal]),
-) as Record<NutrientGoalField, typeof goal>;
+    nutrientGoalFields.map((field) => [field, nutrientGoal]),
+) as Record<NutrientGoalField, typeof nutrientGoal>;
 
 /** Builds a collection schema with its own document ID. */
 function schema<Row extends { id: string }>(
     properties: RxJsonSchema<Row>["properties"],
     required: RxJsonSchema<Row>["required"],
-    version = 0,
 ): RxJsonSchema<Row> {
     return {
-        version,
+        version: 0,
         primaryKey: "id" as RxJsonSchema<Row>["primaryKey"],
         type: "object",
         properties,
@@ -116,18 +110,14 @@ export async function addWorkspaceCollections(database: WorkspaceStore) {
                     calorie_goal: goal,
                     ...goalFields,
                 },
-                ["id", "first_name", "last_name", "calorie_goal"],
-                2,
+                [
+                    "id",
+                    "first_name",
+                    "last_name",
+                    "calorie_goal",
+                    ...nutrientGoalFields,
+                ],
             ),
-            migrationStrategies: {
-                /** Preserves the existing profile with nutrient goals unset. */
-                1: (profile: StoredProfile) => profile,
-                /** Upgrades goals while carrying RxDB's document metadata forward. */
-                2: ({ nutrient_goals, ...profile }: StoredProfile) => ({
-                    ...profile,
-                    ...publicProfile({ ...profile, nutrient_goals }),
-                }),
-            },
         },
         foodhistories: {
             schema: schema<WorkspaceDocuments["foodhistories"]>(

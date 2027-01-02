@@ -29,7 +29,7 @@ export function GoalsForm({
         event.preventDefault();
         if (busy || !changed) return;
 
-        const goals: NutrientGoals = {};
+        const goals: Partial<NutrientGoals> = {};
         for (const { rows } of nutrientGroups) {
             for (const [nutrient, , unit] of rows) {
                 const value = draft[nutrient];
@@ -116,7 +116,7 @@ export function GoalsForm({
                                 nutrient,
                                 label,
                                 unit,
-                                (profile[nutrientGoalField(nutrient)] ?? 0) /
+                                profile[nutrientGoalField(nutrient)] /
                                     nanogramsPerUnit[unit],
                             ),
                         )}

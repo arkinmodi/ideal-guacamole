@@ -1,5 +1,4 @@
 import {
-    addRxPlugin,
     createRxDatabase,
     deepEqual,
     getDefaultRevision,
@@ -10,14 +9,13 @@ import type {
     RxCollection,
     RxDocumentData,
 } from "rxdb/plugins/core";
-import { RxDBMigrationSchemaPlugin } from "rxdb/plugins/migration-schema";
 import { getRxStorageDexie } from "rxdb/plugins/storage-dexie";
 import { catchError, EMPTY, from, switchMap } from "rxjs";
 import { offlineMealRangeSchema } from "../shared/api.ts";
 import { ingredientId } from "../shared/changes.ts";
 import { countMealUsage, mealInRange } from "../shared/meals.ts";
 import type { MealRange } from "../shared/meals.ts";
-import { emptyState, publicProfile } from "../shared/model.ts";
+import { emptyState } from "../shared/model.ts";
 import type { Profile } from "../shared/model.ts";
 import { createDemo } from "./demo.ts";
 import { addWorkspaceCollections } from "./workspace-schema.ts";
@@ -30,8 +28,6 @@ import type {
     WorkspaceSnapshot,
     WorkspaceStore,
 } from "./workspace-schema.ts";
-
-addRxPlugin(RxDBMigrationSchemaPlugin);
 
 type Collections = WorkspaceStore["collections"];
 type RowsByCollection = {
@@ -181,11 +177,7 @@ async function writeRows<Row extends { id: string }>(
 async function finishCommit(collections: Collections, commit: LocalCommit) {
     const writes: CollectionWrites = commit.writes;
     const results = await Promise.allSettled([
-        // An interrupted commit can still contain a profile from before migration.
-        writeRows(collections.profiles, {
-            ...writes.profiles,
-            put: writes.profiles.put.map(publicProfile),
-        }),
+        writeRows(collections.profiles, writes.profiles),
         writeRows(collections.foodhistories, writes.foodhistories),
         writeRows(collections.foods, writes.foods),
         writeRows(collections.recipes, writes.recipes),

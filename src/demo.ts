@@ -1,4 +1,9 @@
-import { applyChange, emptyState, operationSchema } from "../shared/model.ts";
+import {
+    applyChange,
+    defaultNutrientGoals,
+    emptyState,
+    operationSchema,
+} from "../shared/model.ts";
 import type { FoodInput, OperationInput } from "../shared/model.ts";
 import { localDate, mealWhen } from "./dates.ts";
 
@@ -12,6 +17,7 @@ export function createDemo() {
         first_name: "Demo",
         last_name: "Guest",
         calorie_goal: 2000,
+        ...defaultNutrientGoals,
     });
     const at = new Date().toISOString();
     /**
