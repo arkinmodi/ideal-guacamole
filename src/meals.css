@@ -228,6 +228,10 @@
     margin-top: 20px;
 }
 
+.meal-search {
+    padding-bottom: calc(54px + env(safe-area-inset-bottom));
+}
+
 .meal-category h2 {
     margin: 0 0 8px;
     padding: 0 2px 7px;
@@ -702,13 +706,14 @@
 .workspace button.meal-add {
     position: fixed;
     z-index: 1;
-    display: grid;
-    place-items: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     right: max(
         var(--meal-gutter),
         calc((100% - var(--meal-width)) / 2 + var(--meal-gutter))
     );
-    bottom: calc(var(--meal-nav-height) + env(safe-area-inset-bottom) + 17px);
+    bottom: calc(env(safe-area-inset-bottom) + 17px);
     width: 54px;
     height: 54px;
     padding: 0;
@@ -716,20 +721,35 @@
     box-shadow: 0 5px 14px rgb(35 55 29 / 17%);
 }
 
-.meal-add::before,
-.meal-add::after {
+.meal-workspace-primary button.meal-add {
+    bottom: calc(var(--meal-nav-height) + env(safe-area-inset-bottom) + 17px);
+}
+
+.workspace button.meal-add-quick {
+    gap: 8px;
+    width: auto;
+    padding-inline: 16px;
+}
+
+.meal-add-icon {
+    display: grid;
+    place-items: center;
+}
+
+.meal-add-icon::before,
+.meal-add-icon::after {
     content: "";
     grid-area: 1 / 1;
     border-radius: 1px;
     background: currentColor;
 }
 
-.meal-add::before {
+.meal-add-icon::before {
     width: 18px;
     height: 2px;
 }
 
-.meal-add::after {
+.meal-add-icon::after {
     width: 2px;
     height: 18px;
 }

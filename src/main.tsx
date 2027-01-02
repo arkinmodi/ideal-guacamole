@@ -4,7 +4,7 @@ import type { Subscription } from "rxjs";
 import type { AccountProfile } from "../shared/api.ts";
 import type { MealRange } from "../shared/meals.ts";
 import type { Profile } from "../shared/model.ts";
-import { CreateFood, EditFood } from "./food-editor.tsx";
+import { CreateFood, EditFood, QuickMealEditor } from "./food-editor.tsx";
 import { RecipeEditor } from "./recipes.tsx";
 import { localDate, mealDayRange, mealWeek, recentMealRange } from "./dates.ts";
 import { MealEditor } from "./meal-editor.tsx";
@@ -369,7 +369,8 @@ function Workspace({
         profile: "My Profile",
         search: "Add a meal",
         create: "Log meal",
-        edit: "Edit meal",
+        edit: editingMeal?.food.is_hidden ? "Edit Quick Meal" : "Edit meal",
+        "quick-meal": "Quick Meal",
         "edit-food": "Edit food",
         "create-food": "Create food",
         "edit-recipe": "Edit recipe",
@@ -432,6 +433,11 @@ function Workspace({
         navigate({ kind: "create", item: { kind, id } }, date, true);
     }
 
+    /** Returns to the diary for the date saved by a meal form. */
+    function returnToDiary(nextDate: string) {
+        navigate({ kind: "meals" }, nextDate, true);
+    }
+
     /** Returns from the current subpage to its parent screen. */
     function goBack() {
         if (editingItem) {
@@ -446,6 +452,7 @@ function Workspace({
         }
         const kind =
             page.kind === "create" ||
+            page.kind === "quick-meal" ||
             page.kind === "create-food" ||
             page.kind === "create-recipe"
                 ? "search"
@@ -459,7 +466,9 @@ function Workspace({
     if (state && newMealItem) {
         const item = newMealItem;
         if (item.kind === "food") {
-            const food = state.foods.find(({ id }) => id === item.id);
+            const food = state.foods.find(
+                ({ id, is_hidden }) => id === item.id && !is_hidden,
+            );
             if (food) editorItem = { kind: "food", food };
         } else {
             const recipe = state.recipes.find(
@@ -598,7 +607,12 @@ function Workspace({
                                     setQuery("");
                                     navigate({ kind: "search" });
                                 }}
-                            />
+                            >
+                                <span
+                                    className="meal-add-icon"
+                                    aria-hidden="true"
+                                />
+                            </button>
                         </>
                     )}
                     {page.kind === "nutrition" && (
@@ -707,6 +721,7 @@ function Workspace({
                             onSelect={(item) =>
                                 navigate({ kind: "create", item })
                             }
+                            onQuickMeal={() => navigate({ kind: "quick-meal" })}
                             onCreateFood={() =>
                                 navigate({ kind: "create-food" })
                             }
@@ -722,7 +737,16 @@ function Workspace({
                                     {historyMessage}
                                 </p>
                             )}
-                            {editorItem ? (
+                            {editingMeal?.food.is_hidden ? (
+                                <QuickMealEditor
+                                    key={editingMeal.meal.id}
+                                    entry={editingMeal}
+                                    date={date}
+                                    commit={commit}
+                                    busy={busy || waitingForHistory}
+                                    onSaved={returnToDiary}
+                                />
+                            ) : editorItem ? (
                                 <MealEditor
                                     key={
                                         page.kind === "edit"
@@ -733,13 +757,7 @@ function Workspace({
                                     date={date}
                                     commit={commit}
                                     busy={busy || waitingForHistory}
-                                    onSaved={(nextDate) =>
-                                        navigate(
-                                            { kind: "meals" },
-                                            nextDate,
-                                            true,
-                                        )
-                                    }
+                                    onSaved={returnToDiary}
                                     onEditItem={({ kind, id }) =>
                                         navigate({
                                             kind:
@@ -758,6 +776,14 @@ function Workspace({
                                 </p>
                             )}
                         </div>
+                    )}
+                    {page.kind === "quick-meal" && (
+                        <QuickMealEditor
+                            date={date}
+                            commit={commit}
+                            busy={busy}
+                            onSaved={returnToDiary}
+                        />
                     )}
                     {page.kind === "create-food" && (
                         <CreateFood

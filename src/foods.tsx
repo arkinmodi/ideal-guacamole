@@ -33,12 +33,15 @@ export function FoodPicker({
     const term = query.trim().toLowerCase();
     const previous = state.foods.filter(
         (food) =>
+            !food.is_hidden &&
             !latest.has(food.id) &&
             [food.name, food.manufacturer, food.notes].some((field) =>
                 field.toLowerCase().includes(term),
             ),
     );
-    const selected = state.foods.find((food) => food.id === value);
+    const selected = state.foods.find(
+        (food) => food.id === value && !food.is_hidden,
+    );
     const keptSelection =
         selected &&
         !results.has(value) &&

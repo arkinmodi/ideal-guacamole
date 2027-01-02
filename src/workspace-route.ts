@@ -10,6 +10,7 @@ export type WorkspacePage =
               | "nutrition"
               | "profile"
               | "search"
+              | "quick-meal"
               | "create-food"
               | "create-recipe";
       }
@@ -42,6 +43,7 @@ function readRoute(): { date: string; page: WorkspacePage } {
         kind === "nutrition" ||
         kind === "profile" ||
         kind === "search" ||
+        kind === "quick-meal" ||
         kind === "create-food" ||
         kind === "create-recipe"
     ) {
@@ -89,6 +91,7 @@ export function useWorkspaceRoute() {
         } else {
             window.history.pushState(
                 page.kind === "edit-food" ||
+                    page.kind === "quick-meal" ||
                     page.kind === "create-food" ||
                     page.kind === "edit-recipe" ||
                     page.kind === "create-recipe"

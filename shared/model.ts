@@ -88,6 +88,10 @@ const foodFields = z.object({
         nutrients.map((field) => [field, quantity.default(0)]),
     ) as Record<Nutrient, z.ZodDefault<z.ZodNumber>>),
 });
+const quickMealFoodFields = foodFields.omit({
+    serving_size: true,
+    serving_size_units: true,
+});
 
 export const operationSchema = z.discriminatedUnion("type", [
     z.object({
@@ -148,6 +152,15 @@ export const operationSchema = z.discriminatedUnion("type", [
         ...dateAndCategory,
     }),
     z.object({
+        type: z.literal("meal.quick-log"),
+        at: timestamp,
+        id,
+        food_id: id,
+        history_id: id,
+        food: quickMealFoodFields,
+        ...dateAndCategory,
+    }),
+    z.object({
         type: z.literal("recipe.log"),
         at: timestamp,
         id,
@@ -159,6 +172,13 @@ export const operationSchema = z.discriminatedUnion("type", [
         at: timestamp,
         id,
         quantity_consumed: quantity,
+        ...dateAndCategory,
+    }),
+    z.object({
+        type: z.literal("meal.quick-edit"),
+        at: timestamp,
+        id,
+        food: quickMealFoodFields,
         ...dateAndCategory,
     }),
     z.object({
@@ -175,6 +195,7 @@ export const operationSchema = z.discriminatedUnion("type", [
 export type Operation = z.output<typeof operationSchema>;
 export type OperationInput = z.input<typeof operationSchema>;
 export type FoodInput = z.input<typeof foodFields>;
+export type QuickMealFoodInput = z.input<typeof quickMealFoodFields>;
 export type Ingredient = z.output<typeof ingredient>;
 
 export interface Profile {
@@ -197,6 +218,7 @@ interface FoodHistory extends OwnedRecord {
 export interface Food extends OwnedRecord, z.output<typeof foodFields> {
     history_id: string;
     version: number | null;
+    is_hidden?: boolean;
     created_at: string;
     updated_at: string;
 }
@@ -266,6 +288,14 @@ function requireRecord<T extends { id: string }>(
     return record;
 }
 
+/** Finds a food that can be used in the reusable catalog. */
+function requireCatalogFood(foods: Food[], id: string, label: string) {
+    const food = requireRecord(foods, id, label);
+    if (food.is_hidden)
+        throw new ChangeError(`${label} is no longer available.`);
+    return food;
+}
+
 /**
  * Checks that every ingredient refers to an existing food and that each food
  * appears once.
@@ -275,7 +305,7 @@ function requireRecord<T extends { id: string }>(
 function uniqueIngredients(ingredients: Ingredient[], foods: Food[]) {
     const seen = new Set<string>();
     for (const { food_id } of ingredients) {
-        requireRecord(foods, food_id, "An ingredient");
+        requireCatalogFood(foods, food_id, "An ingredient");
         if (seen.has(food_id))
             throw new ChangeError("Choose each ingredient once.");
         seen.add(food_id);
@@ -353,6 +383,57 @@ function logRecipe(
     }
 }
 
+/** Adds a food version, creating its history when requested. */
+function addFoodVersion(
+    state: AppState,
+    change: Extract<Operation, { type: "food.create" | "food.revise" }>,
+    assignVersions: boolean,
+    isHidden = false,
+) {
+    const { id, history_id, food, at } = change;
+    const user_id = state.profile.id;
+    if (state.foods.some((row) => row.id === id)) {
+        throw new ChangeError("This food version already exists.");
+    }
+
+    let history: FoodHistory;
+    if (change.type === "food.create") {
+        if (state.histories.some((row) => row.id === history_id)) {
+            throw new ChangeError("This food history already exists.");
+        }
+        history = {
+            id: history_id,
+            user_id,
+            latest_food_id: id,
+            last_version: 0,
+        };
+        state.histories.push(history);
+    } else {
+        history = requireRecord(
+            state.histories,
+            history_id,
+            "This food history",
+        );
+        requireCatalogFood(state.foods, history.latest_food_id, "This food");
+    }
+
+    let version: number | null = null;
+    if (assignVersions) {
+        version = ++history.last_version;
+        history.latest_food_id = id;
+    }
+    state.foods.push({
+        ...food,
+        id,
+        user_id,
+        history_id,
+        version,
+        ...(isHidden ? { is_hidden: true } : {}),
+        created_at: at,
+        updated_at: at,
+    });
+}
+
 /**
  * Applies a validated operation to the workspace in place.
  *
@@ -378,48 +459,11 @@ export function applyChange(
             break;
         }
         case "food.create":
-        case "food.revise": {
-            const { id, history_id, food, at } = change;
-            if (state.foods.some((row) => row.id === id)) {
-                throw new ChangeError("This food version already exists.");
-            }
-            let history: FoodHistory;
-            if (change.type === "food.create") {
-                if (state.histories.some((row) => row.id === history_id)) {
-                    throw new ChangeError("This food history already exists.");
-                }
-                history = {
-                    id: history_id,
-                    user_id,
-                    latest_food_id: id,
-                    last_version: 0,
-                };
-                state.histories.push(history);
-            } else {
-                history = requireRecord(
-                    state.histories,
-                    history_id,
-                    "This food history",
-                );
-            }
-            let version: number | null = null;
-            if (assignVersions) {
-                version = ++history.last_version;
-                history.latest_food_id = id;
-            }
-            state.foods.push({
-                ...food,
-                id,
-                user_id,
-                history_id,
-                version,
-                created_at: at,
-                updated_at: at,
-            });
+        case "food.revise":
+            addFoodVersion(state, change, assignVersions);
             break;
-        }
         case "food.edit": {
-            const food = requireRecord(
+            const food = requireCatalogFood(
                 state.foods,
                 change.id,
                 "This food version",
@@ -428,7 +472,7 @@ export function applyChange(
             break;
         }
         case "food.delete": {
-            const food = requireRecord(
+            const food = requireCatalogFood(
                 state.foods,
                 change.id,
                 "This food version",
@@ -538,17 +582,40 @@ export function applyChange(
             logRecipe(state, change);
             break;
         }
-        case "meal.log": {
-            requireRecord(state.foods, change.food_id, "This food");
+        case "meal.log":
+        case "meal.quick-log": {
             if (state.meals.some((meal) => meal.id === change.id)) {
                 throw new ChangeError("This meal already exists.");
+            }
+            if (change.type === "meal.quick-log") {
+                addFoodVersion(
+                    state,
+                    {
+                        type: "food.create",
+                        id: change.food_id,
+                        history_id: change.history_id,
+                        at: change.at,
+                        food: {
+                            ...change.food,
+                            serving_size: 1,
+                            serving_size_units: 2,
+                        },
+                    },
+                    assignVersions,
+                    true,
+                );
+            } else {
+                requireCatalogFood(state.foods, change.food_id, "This food");
             }
             state.meals.push({
                 id: change.id,
                 user_id,
                 food_id: change.food_id,
                 recipe_id: null,
-                quantity_consumed: change.quantity_consumed,
+                quantity_consumed:
+                    change.type === "meal.quick-log"
+                        ? 1
+                        : change.quantity_consumed,
                 created_at: change.at,
                 ...mealDate(change),
             });
@@ -562,6 +629,7 @@ export function applyChange(
         }
         case "meal.edit": {
             const meal = requireRecord(state.meals, change.id, "This meal");
+            requireCatalogFood(state.foods, meal.food_id, "This food");
             const date = change.consumed_on;
             if (
                 meal.recipe_id &&
@@ -585,6 +653,16 @@ export function applyChange(
             Object.assign(meal, mealDate(change), {
                 quantity_consumed: change.quantity_consumed,
             });
+            break;
+        }
+        case "meal.quick-edit": {
+            const meal = requireRecord(state.meals, change.id, "This meal");
+            const food = requireRecord(state.foods, meal.food_id, "This food");
+            if (!food.is_hidden) {
+                throw new ChangeError("This meal is not a Quick Meal.");
+            }
+            Object.assign(food, change.food, { updated_at: change.at });
+            Object.assign(meal, mealDate(change));
             break;
         }
         case "group.move": {
@@ -631,9 +709,19 @@ export function applyChange(
             }
             break;
         }
-        case "meal.delete":
+        case "meal.delete": {
+            const meal = state.meals.find((row) => row.id === change.id);
+            const food =
+                meal && state.foods.find((row) => row.id === meal.food_id);
+            if (food?.is_hidden) {
+                state.foods = state.foods.filter((row) => row.id !== food.id);
+                state.histories = state.histories.filter(
+                    (row) => row.id !== food.history_id,
+                );
+            }
             state.meals = state.meals.filter((meal) => meal.id !== change.id);
             break;
+        }
         default:
             throw new Error("Unknown change.");
     }
@@ -653,6 +741,7 @@ export function searchFoods(state: AppState, query: string) {
     return state.foods
         .filter(
             (food) =>
+                !food.is_hidden &&
                 latest.has(food.id) &&
                 [food.name, food.manufacturer, food.notes].some((value) =>
                     value.toLowerCase().includes(term),

@@ -419,8 +419,7 @@ async function initializeWorkspace(
 
 /** Opens the separate RxDB database for an account or the local demo. */
 export function openStore(profile: Profile | null): Promise<WorkspaceStore> {
-    // A new cache avoids opening records created with the old meal IDs.
-    const name = `guacamole_v2_${profile?.id.replaceAll("-", "") ?? "demo"}`;
+    const name = `guacamole_v3_${profile?.id.replaceAll("-", "") ?? "demo"}`;
     const open = openQueue.then(async () => {
         const previous = activeStore;
         if (previous?.name === name) return previous;

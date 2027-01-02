@@ -187,7 +187,7 @@ export function MealFeed({
             {!entries.length && !historyMessage && (
                 <div className="meal-empty">
                     <strong>No meals logged</strong>
-                    <p>Use + to add a food or recipe.</p>
+                    <p>Use + to log a meal.</p>
                 </div>
             )}
             {categories.map((category) => {
@@ -209,9 +209,11 @@ export function MealFeed({
                                         <span className="meal-row-copy">
                                             <strong>{food.name}</strong>
                                             <span className="meal-row-meta">
-                                                {food.manufacturer ||
-                                                    recipeName ||
-                                                    `${mealNumber.format(meal.quantity_consumed)} ${unitLabel(food.serving_size_units, meal.quantity_consumed)}`}
+                                                {food.is_hidden
+                                                    ? "Quick Meal"
+                                                    : food.manufacturer ||
+                                                      recipeName ||
+                                                      `${mealNumber.format(meal.quantity_consumed)} ${unitLabel(food.serving_size_units, meal.quantity_consumed)}`}
                                             </span>
                                         </span>
                                         <span className="meal-row-value">
