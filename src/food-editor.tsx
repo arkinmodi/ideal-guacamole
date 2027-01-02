@@ -2,49 +2,68 @@ import { useState } from "react";
 import type { SubmitEvent } from "react";
 import type { MealUsage } from "../shared/meals.ts";
 import { nutrients, servingUnitSchema, units } from "../shared/model.ts";
-import type { Food, FoodInput } from "../shared/model.ts";
+import type {
+    Category,
+    Food,
+    FoodInput,
+    Meal,
+    MealDate,
+    OperationInput,
+    QuickMealFoodInput,
+} from "../shared/model.ts";
+import { readMealWhen } from "./dates.ts";
 import { versionLabel } from "./foods.tsx";
+import { MealCategoryField } from "./meal-category.tsx";
 import { nutrientGroups } from "./nutrition.tsx";
 import type { CommitChange } from "./store.ts";
 
 type SaveFood = (values: FoodInput) => Promise<void>;
 
-interface FoodEditorProps {
+type FoodEditorProps = {
     food?: Food;
     busy: boolean;
-    onSave: SaveFood;
-    onRevise?: SaveFood;
     onDelete?: () => Promise<void>;
-}
+} & (
+    | { meal?: undefined; onSave: SaveFood; onRevise?: SaveFood }
+    | {
+          meal: { date: string; category?: Category };
+          onSave: (food: QuickMealFoodInput, when: MealDate) => Promise<void>;
+          onRevise?: undefined;
+      }
+);
 
 /** Renders the shared food form with the save actions available for this food. */
-function FoodEditor({
-    food,
-    busy,
-    onSave,
-    onRevise,
-    onDelete,
-}: FoodEditorProps) {
+function FoodEditor(props: FoodEditorProps) {
+    const { food, busy, meal, onRevise, onDelete } = props;
+
     /** Reads food fields in their stored units and calls the requested action. */
     function submit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
         if (busy) return;
         const fields = new FormData(event.currentTarget);
+        const nutrition: QuickMealFoodInput = {
+            name: String(fields.get("name") ?? ""),
+            calories: Number(fields.get("calories")),
+            ...Object.fromEntries(
+                nutrients.map((field) => [field, Number(fields.get(field))]),
+            ),
+        };
+        if (props.meal) {
+            void props.onSave(nutrition, readMealWhen(fields));
+            return;
+        }
+
         const unit = servingUnitSchema.safeParse(
             Number(fields.get("serving_size_units")),
         );
         if (!unit.success) return;
 
         const values: FoodInput = {
-            name: String(fields.get("name") ?? ""),
+            ...nutrition,
             manufacturer: String(fields.get("manufacturer") ?? ""),
             notes: String(fields.get("notes") ?? ""),
-            calories: Number(fields.get("calories")),
             serving_size: Number(fields.get("serving_size")),
             serving_size_units: unit.data,
-            ...Object.fromEntries(
-                nutrients.map((field) => [field, Number(fields.get(field))]),
-            ),
         };
         const { submitter } = event.nativeEvent;
         if (
@@ -53,7 +72,7 @@ function FoodEditor({
         ) {
             void onRevise?.(values);
         } else {
-            void onSave(values);
+            void props.onSave(values);
         }
     }
 
@@ -61,8 +80,8 @@ function FoodEditor({
         <form className="food-editor" onSubmit={submit}>
             <section className="meal-panel">
                 <header className="food-editor-heading">
-                    <h2>Food details</h2>
-                    {food && <p>{versionLabel(food)}</p>}
+                    <h2>{meal ? "Meal details" : "Food details"}</h2>
+                    {food && !meal && <p>{versionLabel(food)}</p>}
                 </header>
                 <div className="food-editor-fields">
                     <label className="meal-field">
@@ -74,55 +93,80 @@ function FoodEditor({
                             required
                         />
                     </label>
-                    <label className="meal-field">
-                        Manufacturer
-                        <input
-                            name="manufacturer"
-                            defaultValue={food?.manufacturer}
-                            maxLength={120}
-                        />
-                    </label>
-                    <label className="meal-field">
-                        Notes
-                        <textarea
-                            name="notes"
-                            defaultValue={food?.notes}
-                            maxLength={1000}
-                            rows={3}
-                        />
-                    </label>
+                    {meal ? (
+                        <div className="meal-editor-when">
+                            <label className="meal-field">
+                                Date
+                                <input
+                                    name="date"
+                                    type="date"
+                                    defaultValue={meal.date}
+                                    required
+                                />
+                            </label>
+                            <MealCategoryField category={meal.category} />
+                        </div>
+                    ) : (
+                        <>
+                            <label className="meal-field">
+                                Manufacturer
+                                <input
+                                    name="manufacturer"
+                                    defaultValue={food?.manufacturer}
+                                    maxLength={120}
+                                />
+                            </label>
+                            <label className="meal-field">
+                                Notes
+                                <textarea
+                                    name="notes"
+                                    defaultValue={food?.notes}
+                                    maxLength={1000}
+                                    rows={3}
+                                />
+                            </label>
+                        </>
+                    )}
                 </div>
             </section>
             <section className="meal-panel">
-                <h2>Nutrition per serving</h2>
+                <h2>
+                    {meal
+                        ? "Nutrition for the whole meal"
+                        : "Nutrition per serving"}
+                </h2>
                 <div className="food-editor-fields">
-                    <div className="food-editor-pair">
-                        <label className="meal-field">
-                            Serving size
-                            <input
-                                type="number"
-                                name="serving_size"
-                                inputMode="decimal"
-                                min="0"
-                                step="any"
-                                defaultValue={food?.serving_size ?? 100}
-                                required
-                            />
-                        </label>
-                        <label className="meal-field">
-                            Unit
-                            <select
-                                name="serving_size_units"
-                                defaultValue={food?.serving_size_units ?? 0}
-                            >
-                                {Object.entries(units).map(([unit, label]) => (
-                                    <option value={unit} key={unit}>
-                                        {label}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                    </div>
+                    {!meal && (
+                        <div className="food-editor-pair">
+                            <label className="meal-field">
+                                Serving size
+                                <input
+                                    type="number"
+                                    name="serving_size"
+                                    inputMode="decimal"
+                                    min="0"
+                                    step="any"
+                                    defaultValue={food?.serving_size ?? 100}
+                                    required
+                                />
+                            </label>
+                            <label className="meal-field">
+                                Unit
+                                <select
+                                    name="serving_size_units"
+                                    defaultValue={food?.serving_size_units ?? 0}
+                                >
+                                    {Object.entries(units).map(
+                                        ([unit, label]) => (
+                                            <option value={unit} key={unit}>
+                                                {label}
+                                            </option>
+                                        ),
+                                    )}
+                                </select>
+                            </label>
+                        </div>
+                    )}
                     <label className="meal-field">
                         Calories (kcal)
                         <input
@@ -136,7 +180,11 @@ function FoodEditor({
                     </label>
                 </div>
                 <details className="food-editor-nutrients">
-                    <summary>Nutrients in grams per serving</summary>
+                    <summary>
+                        {meal
+                            ? "Optional nutrients (grams)"
+                            : "Nutrients in grams per serving"}
+                    </summary>
                     {nutrientGroups.map(({ heading, rows }) => (
                         <div key={heading}>
                             <h3>{heading}</h3>
@@ -150,7 +198,11 @@ function FoodEditor({
                                             min="0"
                                             step="any"
                                             name={field}
-                                            defaultValue={food?.[field] ?? 0}
+                                            defaultValue={
+                                                meal
+                                                    ? food?.[field] || undefined
+                                                    : (food?.[field] ?? 0)
+                                            }
                                         />
                                     </label>
                                 ))}
@@ -161,7 +213,13 @@ function FoodEditor({
             </section>
             <div className="food-editor-actions">
                 <button type="submit" className="meal-primary" disabled={busy}>
-                    {food ? "Save in place" : "Add food"}
+                    {meal
+                        ? food
+                            ? "Save changes"
+                            : "Log meal"
+                        : food
+                          ? "Save in place"
+                          : "Add food"}
                 </button>
                 {onRevise && (
                     <button type="submit" disabled={busy} value="revise">
@@ -175,7 +233,7 @@ function FoodEditor({
                         disabled={busy}
                         onClick={onDelete}
                     >
-                        Delete version
+                        {meal ? "Delete meal" : "Delete version"}
                     </button>
                 )}
             </div>
@@ -215,6 +273,62 @@ export function CreateFood({
     return <FoodEditor busy={busy} onSave={save} />;
 }
 
+/** Logs or updates a Quick Meal from the shared food form. */
+export function QuickMealEditor({
+    entry,
+    date,
+    busy,
+    commit,
+    onSaved,
+}: {
+    entry?: { meal: Meal; food: Food };
+    date: string;
+    busy: boolean;
+    commit: CommitChange;
+    onSaved: (date: string) => void;
+}) {
+    /** Saves the diary entry and its private food in one operation. */
+    async function save(food: QuickMealFoodInput, when: MealDate) {
+        const fields = { ...when, food, at: new Date().toISOString() };
+        const change: OperationInput = entry
+            ? { type: "meal.quick-edit", id: entry.meal.id, ...fields }
+            : {
+                  type: "meal.quick-log",
+                  id: crypto.randomUUID(),
+                  food_id: crypto.randomUUID(),
+                  history_id: crypto.randomUUID(),
+                  ...fields,
+              };
+        if (await commit(change, entry ? "Meal updated." : "Meal logged."))
+            onSaved(when.consumed_on);
+    }
+
+    /** Deletes the diary entry and its private food after confirmation. */
+    async function remove() {
+        if (busy || !entry || !window.confirm("Delete this meal?")) return;
+        if (
+            await commit(
+                { type: "meal.delete", id: entry.meal.id },
+                "Meal deleted.",
+            )
+        )
+            onSaved(date);
+    }
+
+    return (
+        <FoodEditor
+            food={entry?.food}
+            meal={{
+                date: entry?.meal.consumed_on ?? date,
+                category: entry?.meal.category,
+            }}
+            busy={busy}
+            onSave={save}
+            onDelete={entry ? remove : undefined}
+        />
+    );
+}
+
 /** Edits the selected food, including versions saved during this visit. */
 export function EditFood({
     initialFoodId,
@@ -232,7 +346,7 @@ export function EditFood({
     onDeleted: () => void;
 }) {
     const [id, setId] = useState(initialFoodId);
-    const food = foods.find((row) => row.id === id);
+    const food = foods.find((row) => row.id === id && !row.is_hidden);
     if (!food) return <p className="meal-empty">This food is unavailable.</p>;
     const historyId = food.history_id;
 

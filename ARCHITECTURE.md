@@ -4,6 +4,7 @@ application.
 ## Features
 
 - Log individual foods as you eat them.
+- Log a one-off Quick Meal with calories and optional nutrients.
 - Log all the foods in a saved recipe at once.
 - Build a made-to-order recipe by choosing individual foods as ingredients, then
   log them together.
@@ -201,6 +202,7 @@ erDiagram
         datetime created_at
         datetime updated_at
         int? version
+        boolean? is_hidden
         int calories
         string? manufacturer
         string name
@@ -340,7 +342,8 @@ reference `FOOD (user_id, history_id, id)` from
 
 ### Deletion
 
-- Users can delete individual meals.
+- Users can delete individual meals. Deleting a Quick Meal also deletes its
+  private `FOOD` and `FOOD_HISTORY` in the same operation.
 - Deleting a food version cascades to its meals and recipe ingredients. Show the
   affected meal count and ask for confirmation when there are any. If deleting
   the latest version, point to the latest remaining version. Delete the history
@@ -351,19 +354,29 @@ reference `FOOD (user_id, history_id, id)` from
 
 ### Food Search
 
-`searchFoods(query)` searches the active user's latest versions by name,
+`searchFoods(query)` searches the active user's latest visible versions by name,
 manufacturer, and notes, case-insensitively. Return `food_id`, `name`,
 `calories`, `serving_size`, and `serving_size_units`.
 
-Keep one local search entry per history using `latest_food_id`. Refresh it when
-either record changes, including when a referenced food arrives after its
-history during sync.
+Use `latest_food_id` to identify current versions and list earlier versions
+separately. A food is visible when `is_hidden` is omitted or false. Exclude
+hidden foods from meal search, previous-version results, and recipe ingredient
+pickers.
 
 ### Dates and Times
 
 Store `MEAL.consumed_on` as the selected calendar date in `YYYY-MM-DD` format.
 Filter daily views and offline meal windows by date with an inclusive start and
 exclusive end. Store creation and update timestamps in UTC.
+
+### Quick Meal Logging
+
+A Quick Meal creates a `MEAL`, a private `FOOD` with `is_hidden` set to true,
+and its `FOOD_HISTORY` in one operation. The meal is the only entry that can use
+that food. The food's serving size and the consumed quantity are both one
+serving, so the entered calories and optional nutrients describe the whole meal.
+Editing the entry in the diary saves its date, category, and food details
+together.
 
 ### Recipe Logging
 

@@ -12,6 +12,7 @@ interface MealSearchProps {
     query: string;
     onQuery: (query: string) => void;
     onSelect: (item: CatalogItem) => void;
+    onQuickMeal: () => void;
     onCreateFood: () => void;
     onCreateRecipe: () => void;
 }
@@ -22,6 +23,7 @@ export function MealSearch({
     query,
     onQuery,
     onSelect,
+    onQuickMeal,
     onCreateFood,
     onCreateRecipe,
 }: MealSearchProps) {
@@ -35,6 +37,7 @@ export function MealSearch({
     const previous = state.foods
         .filter(
             (food) =>
+                !food.is_hidden &&
                 !latestIds.has(food.id) &&
                 [food.name, food.manufacturer, food.notes].some((value) =>
                     value.toLowerCase().includes(term),
@@ -95,6 +98,14 @@ export function MealSearch({
                     placeholder="Name or brand"
                 />
             </label>
+            <button
+                type="button"
+                className="meal-add meal-add-quick"
+                onClick={onQuickMeal}
+            >
+                <span className="meal-add-icon" aria-hidden="true" />
+                Quick Meal
+            </button>
             <button
                 type="button"
                 className="meal-library-action"

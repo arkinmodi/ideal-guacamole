@@ -112,6 +112,7 @@ export async function addWorkspaceCollections(database: WorkspaceStore) {
                     ...owned,
                     history_id: text,
                     version: { type: ["number", "null"] },
+                    is_hidden: { type: "boolean" },
                     created_at: text,
                     updated_at: text,
                     name: text,
