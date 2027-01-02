@@ -2,8 +2,15 @@ import type { RxCollection, RxDatabase, RxJsonSchema } from "rxdb/plugins/core";
 import type { SyncNotice } from "../shared/api.ts";
 import type { WorkspaceRows } from "../shared/changes.ts";
 import type { MealRange, MealUsage } from "../shared/meals.ts";
-import { categories, nutrients } from "../shared/model.ts";
-import type { AppState, Food, Meal, Profile, Recipe } from "../shared/model.ts";
+import { categories, nutrientGoalFields, nutrients } from "../shared/model.ts";
+import type {
+    AppState,
+    Food,
+    Meal,
+    NutrientGoalField,
+    Profile,
+    Recipe,
+} from "../shared/model.ts";
 import type { QueuedChange } from "./meal-cache.ts";
 
 export interface WorkspaceMetadata {
@@ -62,13 +69,22 @@ export type WorkspaceStore = RxDatabase<Collections>;
 const id = { type: "string", maxLength: 80 } as const;
 const text = { type: "string" } as const;
 const numeric = { type: "number" } as const;
+const goal = {
+    type: "integer",
+    minimum: 0,
+    maximum: Number.MAX_SAFE_INTEGER,
+} as const;
+const nutrientGoal = { ...goal, default: 0 } as const;
 const nullableText = { type: ["string", "null"] } as const;
 const owned = { id, user_id: text } as const;
 const nutrientFields = Object.fromEntries(
     nutrients.map((key) => [key, numeric]),
 ) as Record<(typeof nutrients)[number], typeof numeric>;
+const goalFields = Object.fromEntries(
+    nutrientGoalFields.map((field) => [field, nutrientGoal]),
+) as Record<NutrientGoalField, typeof nutrientGoal>;
 
-/** Builds a v0 collection schema with its own document ID. */
+/** Builds a collection schema with its own document ID. */
 function schema<Row extends { id: string }>(
     properties: RxJsonSchema<Row>["properties"],
     required: RxJsonSchema<Row>["required"],
@@ -91,9 +107,16 @@ export async function addWorkspaceCollections(database: WorkspaceStore) {
                     id,
                     first_name: text,
                     last_name: text,
-                    calorie_goal: numeric,
+                    calorie_goal: goal,
+                    ...goalFields,
                 },
-                ["id", "first_name", "last_name", "calorie_goal"],
+                [
+                    "id",
+                    "first_name",
+                    "last_name",
+                    "calorie_goal",
+                    ...nutrientGoalFields,
+                ],
             ),
         },
         foodhistories: {

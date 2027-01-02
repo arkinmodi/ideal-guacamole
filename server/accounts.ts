@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { hash } from "@node-rs/argon2";
 import { z } from "zod";
-import { calorieGoalSchema } from "../shared/model.ts";
+import { calorieGoalSchema, defaultNutrientGoals } from "../shared/model.ts";
 import { storage } from "./db.ts";
 import type { Account } from "./storage.ts";
 
@@ -47,6 +47,11 @@ export async function provisionAccount(input: z.input<typeof accountSchema>) {
     const { password, ...fields } = account;
     const id = randomUUID();
     const password_hash = await hashPassword(password);
-    await storage.createAccount({ id, ...fields, password_hash });
+    await storage.createAccount({
+        id,
+        ...fields,
+        ...defaultNutrientGoals,
+        password_hash,
+    });
     return fields.username;
 }

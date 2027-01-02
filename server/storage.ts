@@ -7,16 +7,6 @@ export interface Account extends Profile {
     password_hash: string;
 }
 
-/** Selects the account fields that can be sent to the browser. */
-export function publicProfile({
-    id,
-    first_name,
-    last_name,
-    calorie_goal,
-}: Account): Profile {
-    return { id, first_name, last_name, calorie_goal };
-}
-
 export interface Session {
     id: string;
     user_id: string;

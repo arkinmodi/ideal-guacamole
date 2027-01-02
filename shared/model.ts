@@ -59,6 +59,24 @@ export const nutrients = [
 
 export type Category = (typeof categories)[number];
 export type Nutrient = (typeof nutrients)[number];
+export type NutrientGoalField = `${Nutrient}_goal`;
+/** Daily targets in whole nanograms, with zero representing an unset goal. */
+export type NutrientGoals = Record<NutrientGoalField, number>;
+export const nanogramsPerGram = 1_000_000_000;
+
+/** Names the profile's integer field for a nutrient's daily target. */
+export function nutrientGoalField(nutrient: Nutrient): NutrientGoalField {
+    return `${nutrient}_goal`;
+}
+
+export const nutrientGoalFields = nutrients.map(nutrientGoalField);
+export const profileGoalFields = [
+    "calorie_goal",
+    ...nutrientGoalFields,
+] as const;
+export const defaultNutrientGoals: Readonly<NutrientGoals> = Object.fromEntries(
+    nutrientGoalFields.map((field) => [field, 0]),
+) as NutrientGoals;
 
 const id = z.uuid();
 const timestamp = z.iso.datetime();
@@ -70,6 +88,11 @@ const quantity = boundedAmount
     .refine((value) => value === 0 || value >= minPositiveAmount, {
         error: "Amount is too small.",
     });
+const nutrientGoalSchema = z.int().nonnegative().optional();
+const goalProperties = Object.fromEntries(
+    nutrientGoalFields.map((field) => [field, nutrientGoalSchema]),
+) as Record<NutrientGoalField, typeof nutrientGoalSchema>;
+
 const name = z.string().trim().min(1).max(120);
 export const categorySchema = z.enum(categories);
 const dateAndCategory = {
@@ -95,8 +118,9 @@ const quickMealFoodFields = foodFields.omit({
 
 export const operationSchema = z.discriminatedUnion("type", [
     z.object({
-        type: z.literal("profile.set-calorie-goal"),
-        calorie_goal: calorieGoalSchema,
+        type: z.literal("profile.set-goals"),
+        calorie_goal: calorieGoalSchema.optional(),
+        ...goalProperties,
     }),
     z.object({
         type: z.literal("food.create"),
@@ -198,11 +222,25 @@ export type FoodInput = z.input<typeof foodFields>;
 export type QuickMealFoodInput = z.input<typeof quickMealFoodFields>;
 export type Ingredient = z.output<typeof ingredient>;
 
-export interface Profile {
+export interface Profile extends NutrientGoals {
     id: string;
     first_name: string;
     last_name: string;
     calorie_goal: number;
+}
+
+/** Selects the profile fields that can be shared with the browser. */
+export function publicProfile(profile: Profile): Profile {
+    const { id, first_name, last_name, calorie_goal } = profile;
+    return {
+        id,
+        first_name,
+        last_name,
+        calorie_goal,
+        ...(Object.fromEntries(
+            nutrientGoalFields.map((field) => [field, profile[field]]),
+        ) as NutrientGoals),
+    };
 }
 
 interface OwnedRecord {
@@ -451,11 +489,12 @@ export function applyChange(
 ) {
     const user_id = state.profile.id;
     switch (change.type) {
-        case "profile.set-calorie-goal": {
-            state.profile = {
-                ...state.profile,
-                calorie_goal: change.calorie_goal,
-            };
+        case "profile.set-goals": {
+            const profile = { ...state.profile };
+            for (const field of profileGoalFields) {
+                profile[field] = change[field] ?? profile[field];
+            }
+            state.profile = profile;
             break;
         }
         case "food.create":

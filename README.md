@@ -29,7 +29,8 @@ The app opens on the sign-in screen. Choose **Continue as guest** to try sample
 foods, a recipe, and meal logs. In **Meals**, use **+** to find or create foods
 and recipes. Select an item to log or edit it. Tap a logged meal to edit or
 remove that row. Logging a recipe adds its ingredients as individual meals. Open
-**Nutrition** for daily totals and **My Profile** for account and sync controls.
+**Nutrition** for daily totals and progress toward your goals. Set calorie and
+nutrient targets under **My Profile → Daily goals**. Enter 0 to turn off a goal.
 
 Provision a local account from the terminal and enter a password when prompted.
 

@@ -1,9 +1,22 @@
-import { nutrients } from "../shared/model.ts";
-import type { Food, Nutrient } from "../shared/model.ts";
+import {
+    nanogramsPerGram,
+    nutrientGoalField,
+    nutrients,
+} from "../shared/model.ts";
+import type { Food, Nutrient, NutrientGoals } from "../shared/model.ts";
 
-const gramsToUnit = { g: 1, mg: 1000, µg: 1_000_000 };
+export const nanogramsPerUnit = {
+    g: nanogramsPerGram,
+    mg: 1_000_000,
+    µg: 1_000,
+};
+export type NutrientUnit = keyof typeof nanogramsPerUnit;
+
 const nutrientNumber = new Intl.NumberFormat(undefined, {
     maximumFractionDigits: 3,
+});
+const goalNumber = new Intl.NumberFormat(undefined, {
+    maximumFractionDigits: 9,
 });
 
 /** Initializes the totals for every tracked nutrient. */
@@ -91,19 +104,55 @@ export const nutrientGroups = [
     rows: readonly (readonly [
         nutrient: Nutrient,
         label: string,
-        unit: keyof typeof gramsToUnit,
+        unit: NutrientUnit,
         depth?: 1 | 2,
     ])[];
 }[];
 
-/** Lists nutrient totals, with an option to omit zero values. */
+/** Displays a nutrient total with its daily goal underneath. */
+export function NutrientAmount({
+    grams,
+    goalNanograms = 0,
+    unit,
+    formatter = nutrientNumber,
+}: {
+    grams: number;
+    goalNanograms?: number;
+    unit: NutrientUnit;
+    formatter?: Intl.NumberFormat;
+}) {
+    const scale = nanogramsPerUnit[unit];
+    const total = formatter.format(grams * (nanogramsPerGram / scale));
+    const goal = goalNanograms / scale;
+    return (
+        <>
+            {total}
+            {"\u00a0"}
+            {unit}
+            {goal > 0 && (
+                <small className="nutrient-goal">
+                    Goal{" "}
+                    {goal < 0.001
+                        ? goal.toExponential()
+                        : goalNumber.format(goal)}
+                    {"\u00a0"}
+                    {unit}
+                </small>
+            )}
+        </>
+    );
+}
+
+/** Lists nutrient totals and their goals, with an option to omit zero totals. */
 export function DailyNutrition({
     totals,
     available,
+    goals,
     hideZeros = false,
 }: {
     totals: Record<Nutrient, number>;
     available: boolean;
+    goals?: NutrientGoals;
     hideZeros?: boolean;
 }) {
     if (!available) {
@@ -125,10 +174,13 @@ export function DailyNutrition({
                         <div key={nutrient} data-depth={depth}>
                             <dt>{label}</dt>
                             <dd>
-                                {nutrientNumber.format(
-                                    totals[nutrient] * gramsToUnit[unit],
-                                )}{" "}
-                                {unit}
+                                <NutrientAmount
+                                    grams={totals[nutrient]}
+                                    goalNanograms={
+                                        goals?.[nutrientGoalField(nutrient)]
+                                    }
+                                    unit={unit}
+                                />
                             </dd>
                         </div>
                     ))}
