@@ -1,10 +1,25 @@
 import { nutrients } from "../shared/model.ts";
-import type { Food, Nutrient } from "../shared/model.ts";
+import type { Food, Nutrient, NutrientGoals } from "../shared/model.ts";
 
-const gramsToUnit = { g: 1, mg: 1000, µg: 1_000_000 };
+const unitExponents = { g: 0, mg: 3, µg: 6 };
+export type NutrientUnit = keyof typeof unitExponents;
+
 const nutrientNumber = new Intl.NumberFormat(undefined, {
     maximumFractionDigits: 3,
 });
+
+/** Converts a nutrient amount without introducing decimal artifacts in goal inputs. */
+export function convertNutrientAmount(
+    amount: number,
+    unit: NutrientUnit,
+    direction: "from-grams" | "to-grams",
+): number {
+    const exponent = unitExponents[unit];
+    if (exponent === 0 || !Number.isFinite(amount)) return amount;
+    const [digits, power] = amount.toExponential().split("e");
+    const shift = direction === "from-grams" ? exponent : -exponent;
+    return Number(`${digits}e${Number(power) + shift}`);
+}
 
 /** Initializes the totals for every tracked nutrient. */
 export function emptyNutrientTotals(): Record<Nutrient, number> {
@@ -91,19 +106,56 @@ export const nutrientGroups = [
     rows: readonly (readonly [
         nutrient: Nutrient,
         label: string,
-        unit: keyof typeof gramsToUnit,
+        unit: NutrientUnit,
         depth?: 1 | 2,
     ])[];
 }[];
 
-/** Lists nutrient totals, with an option to omit zero values. */
+/** Displays a nutrient total with its daily goal underneath. */
+export function NutrientAmount({
+    grams,
+    goalGrams = 0,
+    unit,
+    formatter = nutrientNumber,
+}: {
+    grams: number;
+    goalGrams?: number;
+    unit: NutrientUnit;
+    formatter?: Intl.NumberFormat;
+}) {
+    const total = formatter.format(
+        convertNutrientAmount(grams, unit, "from-grams"),
+    );
+    const goal = convertNutrientAmount(goalGrams, unit, "from-grams");
+    return (
+        <>
+            {total}
+            {"\u00a0"}
+            {unit}
+            {goal > 0 && (
+                <small className="nutrient-goal">
+                    Goal{" "}
+                    {goal < 0.001
+                        ? goal.toExponential()
+                        : nutrientNumber.format(goal)}
+                    {"\u00a0"}
+                    {unit}
+                </small>
+            )}
+        </>
+    );
+}
+
+/** Lists nutrient totals and their goals, with an option to omit zero totals. */
 export function DailyNutrition({
     totals,
     available,
+    goals,
     hideZeros = false,
 }: {
     totals: Record<Nutrient, number>;
     available: boolean;
+    goals?: NutrientGoals;
     hideZeros?: boolean;
 }) {
     if (!available) {
@@ -125,10 +177,11 @@ export function DailyNutrition({
                         <div key={nutrient} data-depth={depth}>
                             <dt>{label}</dt>
                             <dd>
-                                {nutrientNumber.format(
-                                    totals[nutrient] * gramsToUnit[unit],
-                                )}{" "}
-                                {unit}
+                                <NutrientAmount
+                                    grams={totals[nutrient]}
+                                    goalGrams={goals?.[nutrient]}
+                                    unit={unit}
+                                />
                             </dd>
                         </div>
                     ))}

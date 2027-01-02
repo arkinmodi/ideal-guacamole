@@ -6,6 +6,7 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 import { randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
+import { nutrients } from "../../shared/model.ts";
 import type { AppState } from "../../shared/model.ts";
 import { syncEvents, workspaceChanges } from "../changes.ts";
 import { publicProfile } from "../storage.ts";
@@ -330,17 +331,26 @@ export async function commitWorkspace(
     const rows = workspaceChanges(before, after);
     const events = [...syncEvents(before, after, rows)];
     const writes = entityWrites(ownerId, rows);
-    if (before.profile.calorie_goal !== after.profile.calorie_goal) {
+    if (
+        before.profile.calorie_goal !== after.profile.calorie_goal ||
+        nutrients.some(
+            (nutrient) =>
+                (before.profile.nutrient_goals?.[nutrient] ?? 0) !==
+                (after.profile.nutrient_goals?.[nutrient] ?? 0),
+        )
+    ) {
         events.push({ collection: "profile" });
-        // The final staged transaction publishes the revision and the goal together.
+        // The final staged transaction publishes the revision and goals together.
         writes.push({
             Update: {
                 TableName: tables.users,
                 Key: { id: ownerId },
-                UpdateExpression: "SET calorie_goal = :goal",
+                UpdateExpression:
+                    "SET calorie_goal = :calories, nutrient_goals = :nutrients",
                 ConditionExpression: "attribute_exists(id)",
                 ExpressionAttributeValues: {
-                    ":goal": after.profile.calorie_goal,
+                    ":calories": after.profile.calorie_goal,
+                    ":nutrients": after.profile.nutrient_goals ?? {},
                 },
             },
         });

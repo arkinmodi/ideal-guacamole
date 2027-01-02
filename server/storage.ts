@@ -13,8 +13,15 @@ export function publicProfile({
     first_name,
     last_name,
     calorie_goal,
+    nutrient_goals,
 }: Account): Profile {
-    return { id, first_name, last_name, calorie_goal };
+    return {
+        id,
+        first_name,
+        last_name,
+        calorie_goal,
+        ...(nutrient_goals && { nutrient_goals }),
+    };
 }
 
 export interface Session {

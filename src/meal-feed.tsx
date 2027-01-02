@@ -1,9 +1,19 @@
 import { mealInRange, weeklyMealDays } from "../shared/meals.ts";
 import type { MealRange } from "../shared/meals.ts";
 import { categories, mealCalories, unitLabel } from "../shared/model.ts";
-import type { AppState, Food, Meal, Nutrient } from "../shared/model.ts";
+import type {
+    AppState,
+    Food,
+    Meal,
+    Nutrient,
+    NutrientGoals,
+} from "../shared/model.ts";
 import { shiftDate } from "./dates.ts";
-import { addPortionNutrients, emptyNutrientTotals } from "./nutrition.tsx";
+import {
+    addPortionNutrients,
+    emptyNutrientTotals,
+    NutrientAmount,
+} from "./nutrition.tsx";
 
 export const mealNumber = new Intl.NumberFormat(undefined, {
     maximumFractionDigits: 1,
@@ -139,6 +149,7 @@ export function CalorieSummary({
         >
             {goal > 0 && dayAvailable && (
                 <progress
+                    className="meal-goal-progress"
                     aria-label="Daily calorie goal"
                     value={Math.min(calories, goal)}
                     max={goal}
@@ -233,13 +244,24 @@ export function MealFeed({
     );
 }
 
-/** Shows nutrient totals for the individually logged meals that day. */
+const macroRows = [
+    ["protein", "Protein", "g"],
+    ["sugar", "Sugar", "g"],
+    ["fat", "Fat", "g"],
+    ["dietary_fibre", "Fibre", "g"],
+    ["caffeine", "Caffeine", "mg"],
+    ["sodium", "Sodium", "mg"],
+] as const;
+
+/** Shows selected nutrient totals and goals for the day. */
 export function DailyMacros({
     view,
     available,
+    goals,
 }: {
     view: MealDayView;
     available: boolean;
+    goals?: NutrientGoals;
 }) {
     const totals = view.nutrientTotals;
     return (
@@ -249,30 +271,37 @@ export function DailyMacros({
         >
             {available ? (
                 <dl className="meal-macros">
-                    <div>
-                        <dt>Protein</dt>
-                        <dd>{mealNumber.format(totals.protein)} g</dd>
-                    </div>
-                    <div>
-                        <dt>Sugar</dt>
-                        <dd>{mealNumber.format(totals.sugar)} g</dd>
-                    </div>
-                    <div>
-                        <dt>Fat</dt>
-                        <dd>{mealNumber.format(totals.fat)} g</dd>
-                    </div>
-                    <div>
-                        <dt>Fibre</dt>
-                        <dd>{mealNumber.format(totals.dietary_fibre)} g</dd>
-                    </div>
-                    <div>
-                        <dt>Caffeine</dt>
-                        <dd>{mealNumber.format(totals.caffeine * 1000)} mg</dd>
-                    </div>
-                    <div>
-                        <dt>Sodium</dt>
-                        <dd>{mealNumber.format(totals.sodium * 1000)} mg</dd>
-                    </div>
+                    {macroRows.map(([nutrient, label, unit]) => {
+                        const total = totals[nutrient];
+                        const goal = goals?.[nutrient] ?? 0;
+                        const overGoal = goal > 0 && total > goal;
+                        return (
+                            <div key={nutrient}>
+                                <dt>{label}</dt>
+                                <dd data-over-goal={overGoal || undefined}>
+                                    <NutrientAmount
+                                        grams={total}
+                                        goalGrams={goal}
+                                        unit={unit}
+                                        formatter={mealNumber}
+                                    />
+                                    {goal > 0 && (
+                                        <progress
+                                            className="meal-goal-progress"
+                                            aria-label={`Daily ${label.toLowerCase()} goal`}
+                                            aria-valuetext={
+                                                overGoal
+                                                    ? "Over goal"
+                                                    : undefined
+                                            }
+                                            value={Math.min(total, goal)}
+                                            max={goal}
+                                        />
+                                    )}
+                                </dd>
+                            </div>
+                        );
+                    })}
                 </dl>
             ) : (
                 <p>Nutrition is unavailable for this day.</p>

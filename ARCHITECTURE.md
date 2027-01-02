@@ -35,8 +35,8 @@ state-changing requests.
 For every authenticated request, look up the cookie's `SESSION` and check its
 expiration on the server. Use `SESSION.user_id` to authorize reads and writes
 within that tenant. Keep session records and credential fields server-side. Sync
-only `id`, `first_name`, `last_name`, and `calorie_goal` from `USER` to
-IndexedDB.
+only `id`, `first_name`, `last_name`, `calorie_goal`, and `nutrient_goals` from
+`USER` to IndexedDB.
 
 Logout deletes the current session, clears its cookie, stops account sync, and
 returns to the sign-in screen. If a session expires while the app is offline,
@@ -181,6 +181,7 @@ erDiagram
         string first_name
         string last_name
         int calorie_goal
+        map nutrient_goals
     }
 
     SESSION {
@@ -304,8 +305,8 @@ revision is committed.
 
 Use the authenticated `user_id` to scope local data, search, sync, and cascades.
 Related records must share that owner. The `USER` profile supplies the name and
-daily calorie goal. Seed the separate demo database with a local profile whose
-`id` owns its sample data.
+daily calorie and nutrient goals. Seed the separate demo database with a local
+profile whose `id` owns its sample data.
 
 ### Attribute Constraints
 
@@ -314,6 +315,8 @@ daily calorie goal. Seed the separate demo database with a local profile whose
   `serving_size_units`.
 - Store calories per serving and other nutrients in grams per serving. Store and
   report unknown nutrients as zero.
+- Store daily calorie goals in kcal and daily nutrient goals in grams. Missing
+  and zero nutrient goals are unset, as is a zero calorie goal.
 - Store meal and ingredient quantities in their food's unit. Convert food
   servings by multiplying the serving count by `FOOD.serving_size`.
 - Calculate each meal's calories as

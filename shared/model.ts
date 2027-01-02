@@ -70,6 +70,9 @@ const quantity = boundedAmount
     .refine((value) => value === 0 || value >= minPositiveAmount, {
         error: "Amount is too small.",
     });
+const nutrientGoalsSchema = z.partialRecord(z.enum(nutrients), quantity);
+export type NutrientGoals = z.output<typeof nutrientGoalsSchema>;
+
 const name = z.string().trim().min(1).max(120);
 export const categorySchema = z.enum(categories);
 const dateAndCategory = {
@@ -97,6 +100,11 @@ export const operationSchema = z.discriminatedUnion("type", [
     z.object({
         type: z.literal("profile.set-calorie-goal"),
         calorie_goal: calorieGoalSchema,
+    }),
+    z.object({
+        type: z.literal("profile.set-goals"),
+        calorie_goal: calorieGoalSchema.optional(),
+        nutrient_goals: nutrientGoalsSchema.optional(),
     }),
     z.object({
         type: z.literal("food.create"),
@@ -203,6 +211,8 @@ export interface Profile {
     first_name: string;
     last_name: string;
     calorie_goal: number;
+    /** Daily nutrient goals in grams. Missing and zero values are unset. */
+    nutrient_goals?: NutrientGoals;
 }
 
 interface OwnedRecord {
@@ -451,10 +461,19 @@ export function applyChange(
 ) {
     const user_id = state.profile.id;
     switch (change.type) {
-        case "profile.set-calorie-goal": {
+        case "profile.set-calorie-goal":
+        case "profile.set-goals": {
             state.profile = {
                 ...state.profile,
-                calorie_goal: change.calorie_goal,
+                calorie_goal: change.calorie_goal ?? state.profile.calorie_goal,
+                ...(change.type === "profile.set-goals" && change.nutrient_goals
+                    ? {
+                          nutrient_goals: {
+                              ...state.profile.nutrient_goals,
+                              ...change.nutrient_goals,
+                          },
+                      }
+                    : {}),
             };
             break;
         }

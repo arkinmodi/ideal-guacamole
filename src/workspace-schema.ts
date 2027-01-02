@@ -68,13 +68,14 @@ const nutrientFields = Object.fromEntries(
     nutrients.map((key) => [key, numeric]),
 ) as Record<(typeof nutrients)[number], typeof numeric>;
 
-/** Builds a v0 collection schema with its own document ID. */
+/** Builds a collection schema with its own document ID. */
 function schema<Row extends { id: string }>(
     properties: RxJsonSchema<Row>["properties"],
     required: RxJsonSchema<Row>["required"],
+    version = 0,
 ): RxJsonSchema<Row> {
     return {
-        version: 0,
+        version,
         primaryKey: "id" as RxJsonSchema<Row>["primaryKey"],
         type: "object",
         properties,
@@ -92,9 +93,18 @@ export async function addWorkspaceCollections(database: WorkspaceStore) {
                     first_name: text,
                     last_name: text,
                     calorie_goal: numeric,
+                    nutrient_goals: {
+                        type: "object",
+                        properties: nutrientFields,
+                    },
                 },
                 ["id", "first_name", "last_name", "calorie_goal"],
+                1,
             ),
+            migrationStrategies: {
+                /** Preserves the existing profile with nutrient goals unset. */
+                1: (profile: Profile) => profile,
+            },
         },
         foodhistories: {
             schema: schema<WorkspaceDocuments["foodhistories"]>(

@@ -1,4 +1,5 @@
 import {
+    addRxPlugin,
     createRxDatabase,
     deepEqual,
     getDefaultRevision,
@@ -9,6 +10,7 @@ import type {
     RxCollection,
     RxDocumentData,
 } from "rxdb/plugins/core";
+import { RxDBMigrationSchemaPlugin } from "rxdb/plugins/migration-schema";
 import { getRxStorageDexie } from "rxdb/plugins/storage-dexie";
 import { catchError, EMPTY, from, switchMap } from "rxjs";
 import { offlineMealRangeSchema } from "../shared/api.ts";
@@ -28,6 +30,8 @@ import type {
     WorkspaceSnapshot,
     WorkspaceStore,
 } from "./workspace-schema.ts";
+
+addRxPlugin(RxDBMigrationSchemaPlugin);
 
 type Collections = WorkspaceStore["collections"];
 type RowsByCollection = {

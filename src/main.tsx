@@ -19,7 +19,7 @@ import {
 import type { MealEntry } from "./meal-feed.tsx";
 import { MealSearch } from "./meal-search.tsx";
 import { DailyNutrition } from "./nutrition.tsx";
-import { CalorieGoalForm } from "./calorie-goal.tsx";
+import { GoalsForm } from "./goals.tsx";
 import { useWorkspaceRoute } from "./workspace-route.ts";
 import type { CatalogItem } from "./workspace-route.ts";
 import { coversMeals, workspaceView } from "./meal-cache.ts";
@@ -125,6 +125,9 @@ function useWorkspace(
             first_name: profile.first_name,
             last_name: profile.last_name,
             calorie_goal: profile.calorie_goal,
+            ...(profile.nutrient_goals && {
+                nutrient_goals: profile.nutrient_goals,
+            }),
         };
         openStore(workspaceProfile)
             .then((localWorkspace) => {
@@ -367,6 +370,7 @@ function Workspace({
         meals: "Meals",
         nutrition: "Nutrition",
         profile: "My Profile",
+        goals: "Daily goals",
         search: "Add a meal",
         create: "Log meal",
         edit: editingMeal?.food.is_hidden ? "Edit Quick Meal" : "Edit meal",
@@ -440,6 +444,10 @@ function Workspace({
 
     /** Returns from the current subpage to its parent screen. */
     function goBack() {
+        if (page.kind === "goals") {
+            navigate({ kind: "profile" }, date, true);
+            return;
+        }
         if (editingItem) {
             navigate(
                 state && !editorItem
@@ -581,6 +589,7 @@ function Workspace({
                             <DailyMacros
                                 view={mealDay}
                                 available={dayAvailable}
+                                goals={state.profile.nutrient_goals}
                             />
                             <MealFeed
                                 entries={mealDay.entries}
@@ -620,6 +629,7 @@ function Workspace({
                             <DailyNutrition
                                 totals={mealDay.nutrientTotals}
                                 available={dayAvailable}
+                                goals={state.profile.nutrient_goals}
                             />
                         </div>
                     )}
@@ -645,12 +655,15 @@ function Workspace({
                                         </p>
                                     )}
                                 </div>
-                                <CalorieGoalForm
-                                    goal={state.profile.calorie_goal}
-                                    busy={busy}
-                                    commit={commit}
-                                />
                                 <div className="meal-account-actions">
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            navigate({ kind: "goals" })
+                                        }
+                                    >
+                                        Daily goals
+                                    </button>
                                     {profile && (
                                         <>
                                             <hr className="meal-account-divider" />
@@ -712,6 +725,14 @@ function Workspace({
                                 </div>
                             </section>
                         </div>
+                    )}
+                    {page.kind === "goals" && (
+                        <GoalsForm
+                            profile={state.profile}
+                            busy={busy}
+                            commit={commit}
+                            onSaved={goBack}
+                        />
                     )}
                     {page.kind === "search" && (
                         <MealSearch

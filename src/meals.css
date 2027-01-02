@@ -151,39 +151,45 @@
     cursor: pointer;
 }
 
-.calorie-summary {
-    --calorie-fill: var(--accent);
+.calorie-summary,
+.meal-macros {
+    --goal-fill: var(--accent);
 }
 
-.calorie-summary[data-over-goal] {
-    --calorie-fill: #b34c17;
+.calorie-summary[data-over-goal],
+.meal-macros dd[data-over-goal] {
+    --goal-fill: #b34c17;
 }
 
-.calorie-summary progress {
+.meal-goal-progress {
     display: block;
     width: 100%;
-    height: 13px;
-    margin: 0 0 12px;
     overflow: hidden;
     appearance: none;
+    border: 0;
+    border-radius: 8px;
+    background: var(--selected);
+    color: var(--goal-fill);
+}
+
+.meal-goal-progress::-webkit-progress-bar {
+    background: var(--selected);
+}
+
+.meal-goal-progress::-webkit-progress-value {
+    border-radius: 8px;
+    background: var(--goal-fill);
+}
+
+.meal-goal-progress::-moz-progress-bar {
+    border-radius: 8px;
+    background: var(--goal-fill);
+}
+
+.calorie-summary .meal-goal-progress {
+    height: 13px;
+    margin: 0 0 12px;
     border: 1px solid #879981;
-    border-radius: 8px;
-    background: var(--selected);
-    color: var(--calorie-fill);
-}
-
-.calorie-summary progress::-webkit-progress-bar {
-    background: var(--selected);
-}
-
-.calorie-summary progress::-webkit-progress-value {
-    border-radius: 8px;
-    background: var(--calorie-fill);
-}
-
-.calorie-summary progress::-moz-progress-bar {
-    border-radius: 8px;
-    background: var(--calorie-fill);
 }
 
 .calorie-summary-row {
@@ -208,7 +214,7 @@
 }
 
 .calorie-summary[data-over-goal] .calorie-summary-row span {
-    color: var(--calorie-fill);
+    color: var(--goal-fill);
 }
 
 .calorie-summary p {
@@ -322,6 +328,7 @@
 
 .meal-editor,
 .meal-editor-nutrition,
+.meal-goal-form,
 .food-editor,
 .recipe-editor {
     display: grid;
@@ -604,16 +611,25 @@
     border-top: 1px solid var(--line);
 }
 
-.meal-goal-form {
-    display: grid;
-    gap: 8px;
-    margin-bottom: 16px;
-}
-
-.meal-goal-form p {
+.meal-goal-form > p {
     margin: 0;
     color: var(--muted);
     font-size: 0.875rem;
+}
+
+.meal-goal-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+    gap: 12px;
+}
+
+.meal-goal-actions {
+    position: sticky;
+    bottom: 0;
+    display: grid;
+    padding-block: 12px calc(12px + env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-top: 1px solid var(--line);
 }
 
 .workspace button.meal-sync-button {
@@ -664,6 +680,26 @@
 .meal-macros dd {
     margin: 5px 0 0;
     font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+
+.nutrient-goal {
+    display: block;
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 400;
+}
+
+.meal-macros .meal-goal-progress {
+    height: 5px;
+    margin-top: 8px;
+}
+
+@media (max-width: 360px) {
+    .meal-macros {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 .nutrient-list {
